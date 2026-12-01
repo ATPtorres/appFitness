@@ -104,6 +104,18 @@ class BackupManager(
             photos = photoFiles.map { (photo, _) ->
                 PhotoDto(photo.recordId, photo.relativePath.substringAfterLast('/'), photo.createdAt)
             },
+            exercises = workoutRepository.allExercisesForBackup().map {
+                ExerciseDto(it.id, it.name, it.primaryMuscle, it.notes, it.isArchived, it.createdAt)
+            },
+            workoutSessions = workoutRepository.allSessionsForBackup().map {
+                WorkoutSessionDto(it.id, it.startedAt, it.endedAt, it.status, it.unit, it.notes)
+            },
+            sessionExercises = workoutRepository.allSessionExercisesForBackup().map {
+                WorkoutExerciseDto(it.id, it.sessionId, it.exerciseId, it.orderIndex, it.notes)
+            },
+            workoutSets = workoutRepository.allSetsForBackup().map {
+                WorkoutSetDto(it.id, it.workoutExerciseId, it.setNumber, it.weightKg, it.repetitions, it.rpe, it.rir, it.isCompleted, it.completedAt)
+            },
         )
         val output = context.contentResolver.openOutputStream(uri)
             ?: error("No se pudo abrir el destino del respaldo.")
@@ -168,7 +180,7 @@ class BackupManager(
         }
         require(manifest.size() > 0) { "El archivo no contiene backup.json." }
         val dto = json.decodeFromString(BackupDto.serializer(), manifest.toByteArray().decodeToString())
-        require(dto.version == 1) { "Versión de respaldo no compatible: ${dto.version}." }
+        require(dto.version in 1..2) { "Versión de respaldo no compatible: ${dto.version}." }
         require(dto.records.size <= 2000) { "Demasiados registros." }
         require(dto.photos.size <= 2000) { "Demasiadas fotografías." }
         val ids = dto.records.map { it.id }
