@@ -332,7 +332,7 @@ fun RecordEditScreen(
                             when (state.mode) {
                                 LiftMode.MANUAL -> state.manual.isNotBlank() &&
                                     (state.manual.parseDouble()?.let { it.isFinite() && it > 0.0 } != true)
-                                LiftMode.BY_REPS -> state.weight.isNotBlank() || state.reps.isNotBlank() &&
+                                LiftMode.BY_REPS -> (state.weight.isNotBlank() || state.reps.isNotBlank()) &&
                                     (state.weight.parseDouble()?.let { it.isFinite() && it > 0.0 } != true ||
                                         state.reps.toIntOrNull()?.let { it in 1..15 } != true)
                             }
