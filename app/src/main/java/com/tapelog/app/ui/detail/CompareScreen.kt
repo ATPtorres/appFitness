@@ -197,7 +197,7 @@ fun CompareScreen(onBack: () -> Unit, onOpenPhoto: (Long) -> Unit) {
 }
 
 private fun Modifier.clickableNoRipple(onClick: () -> Unit): Modifier =
-    this.then(androidx.compose.foundation.clickable(onClick = onClick))
+    this.clickable(onClick = onClick)
 
 @Composable
 private fun CompareRow(row: DeltaRow) {
