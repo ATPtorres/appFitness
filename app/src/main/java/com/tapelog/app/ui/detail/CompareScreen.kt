@@ -55,7 +55,7 @@ fun CompareScreen(onBack: () -> Unit, onOpenPhoto: (Long) -> Unit) {
     val container = remember { (context.applicationContext as TapelogApp).container }
     val scope = rememberCoroutineScope()
     val profile by container.profileStore.profile.collectAsStateWithLifecycle(Profile())
-    val records by container.repository.records.collectAsStateWithLifecycle()
+    val records by container.repository.records.collectAsStateWithLifecycle(emptyList())
 
     val sorted = records.sortedBy { it.record.timestamp }
     var idA by remember { mutableLongStateOf(sorted.firstOrNull()?.record.id ?: -1L) }
