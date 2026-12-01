@@ -124,6 +124,28 @@ fun DashboardScreen(
             }
 
             item {
+                val oldest = records.minByOrNull { it.record.timestamp }?.record
+                val trackingDays = oldest?.let { ((latestRec.timestamp - it.timestamp).coerceAtLeast(0L) / 86_400_000L) }
+                val weightChange = if (baseline?.record?.weightKg != null && latestRec.weightKg != null) {
+                    latestRec.weightKg!! - baseline.record.weightKg!!
+                } else null
+                SectionCard(title = "Resumen general") {
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+                        StatBlock("Registros", records.size.toString(), "", Modifier.weight(1f), accent = true)
+                        StatBlock("Seguimiento", trackingDays?.let { "${it}d" } ?: "--", "", Modifier.weight(1f))
+                        StatBlock("Cambio peso", Format.signed(weightChange, 1, "kg"), "", Modifier.weight(1f))
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        if (oldest != null) "Desde ${Format.date(oldest.timestamp)} · referencia: ${baseline?.let { Format.date(it.record.timestamp) } ?: "sin referencia"}"
+                        else "Aún no hay suficiente historial.",
+                        color = TapeTextMuted,
+                        style = tabularBody,
+                    )
+                }
+            }
+
+            item {
                 SectionCard(title = "Comparativa de deltas") {
                     BaselineChips(
                         records = records,
