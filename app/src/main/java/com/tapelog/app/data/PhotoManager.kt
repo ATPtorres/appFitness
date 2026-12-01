@@ -92,14 +92,25 @@ class PhotoManager(private val context: Context) {
 
     /** Escribe una imagen restaurada con nombre generado localmente. */
     fun writeRestoredImage(recordId: Long, bytes: ByteArray): String {
-        val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-            ?: error("Una fotografía del respaldo no es válida.")
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        require(bounds.outWidth > 0 && bounds.outHeight > 0) { "Una fotografía del respaldo no es válida." }
+        var sample = 1
+        while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 1280) sample *= 2
+        val bitmap = BitmapFactory.decodeByteArray(
+            bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample },
+        ) ?: error("No se pudo procesar una fotografía del respaldo.")
+        val scaled = if (maxOf(bitmap.width, bitmap.height) > 1280) {
+            val factor = 1280.0 / maxOf(bitmap.width, bitmap.height)
+            Bitmap.createScaledBitmap(bitmap, (bitmap.width * factor).toInt(), (bitmap.height * factor).toInt(), true)
+                .also { if (it !== bitmap) bitmap.recycle() }
+        } else bitmap
         val dir = File(photosRoot, recordId.toString()).apply { mkdirs() }
         val file = File(dir, "${UUID.randomUUID()}.jpg")
         try {
-            FileOutputStream(file).use { out -> bitmap.compress(Bitmap.CompressFormat.JPEG, 80, out) }
+            FileOutputStream(file).use { out -> scaled.compress(Bitmap.CompressFormat.JPEG, 80, out) }
         } finally {
-            bitmap.recycle()
+            scaled.recycle()
         }
         return "photos/$recordId/${file.name}"
     }
