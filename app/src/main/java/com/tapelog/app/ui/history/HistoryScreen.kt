@@ -44,7 +44,7 @@ fun HistoryScreen(
 ) {
     val context = LocalContext.current
     val container = remember { (context.applicationContext as TapelogApp).container }
-    val records by container.repository.records.collectAsStateWithLifecycle()
+    val records by container.repository.records.collectAsStateWithLifecycle(emptyList())
 
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(14.dp),
