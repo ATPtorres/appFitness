@@ -61,6 +61,12 @@ class WorkoutViewModel(
         refresh()
     }
 
+    fun changeUnit() = launchAction {
+        val session = _state.value.activeSession ?: return@launchAction
+        repository.setSessionUnit(session.id, if (session.unit == "KG") "LB" else "KG")
+        refresh()
+    }
+
     fun addExercise(exerciseId: Long) = launchAction {
         val session = _state.value.activeSession ?: error("Inicia un entrenamiento primero.")
         repository.addExercise(session.id, exerciseId)
