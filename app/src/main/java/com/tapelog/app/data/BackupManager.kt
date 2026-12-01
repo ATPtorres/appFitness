@@ -139,9 +139,12 @@ class BackupManager(
         require(dto.photos.all { photo ->
             photo.recordId in ids &&
                 photo.fileName.isNotBlank() && photo.fileName != "." && photo.fileName != ".." &&
-                '/' !in photo.fileName && '\\\\' !in photo.fileName &&
+                '/' !in photo.fileName && '\\' !in photo.fileName &&
                 photo.fileName.matches(Regex("^[A-Za-z0-9._-]+$"))
         }) { "Referencias de fotografías inválidas." }
+        require(dto.photos.all { photo ->
+            images.containsKey("photos/${photo.recordId}/${photo.fileName}")
+        }) { "Faltan imágenes declaradas en el respaldo." }
         dto.records.forEach { record ->
             val numbers = listOf(
                 record.weightKg, record.heightCm, record.neckCm, record.waistCm, record.hipsCm,
