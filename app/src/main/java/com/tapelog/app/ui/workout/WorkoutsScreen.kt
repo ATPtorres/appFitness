@@ -102,7 +102,12 @@ fun WorkoutsScreen(viewModel: WorkoutViewModel) {
                 item {
                     SectionCard(title = "Sesión en curso") {
                         Text("Iniciada: " + SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(state.activeSession!!.startedAt)))
-                        Text("Unidad: " + state.activeSession!!.unit)
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Unidad: " + state.activeSession!!.unit)
+                            TextButton(onClick = viewModel::changeUnit) {
+                                Text("Cambiar a " + if (state.activeSession!!.unit == "KG") "lb" else "kg")
+                            }
+                        }
                         Spacer(Modifier.height(8.dp))
                         Button(onClick = { showAddExercise = true }, modifier = Modifier.fillMaxWidth()) {
                             Text("Agregar ejercicio")
