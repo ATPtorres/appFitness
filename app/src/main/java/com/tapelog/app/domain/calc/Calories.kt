@@ -16,7 +16,8 @@ object CalorieCalc {
         }
     }
 
-    fun tdee(bmr: Double, activity: ActivityLevel): Double =\n        if (bmr.isFinite() && bmr > 0.0) bmr * activity.factor else 0.0
+    fun tdee(bmr: Double, activity: ActivityLevel): Double =
+        if (bmr.isFinite() && bmr > 0.0) bmr * activity.factor else 0.0
 
     data class Goals(
         val maintenance: Double,
@@ -33,7 +34,8 @@ object CalorieCalc {
      * @param goal "cut" | "maintain" | "bulk" — ajusta la proteína sugerida.
      */
     fun goals(tdee: Double, weightKg: Double, goal: String): Goals {
-        require(tdee.isFinite() && tdee > 0.0 && weightKg.isFinite() && weightKg > 0.0)\n        val (pMin, pMax) = when (goal) {
+        require(tdee.isFinite() && tdee > 0.0 && weightKg.isFinite() && weightKg > 0.0)
+        val (pMin, pMax) = when (goal) {
             "cut" -> 2.0 to 2.2
             "bulk" -> 1.8 to 2.0
             else -> 1.6 to 1.8
