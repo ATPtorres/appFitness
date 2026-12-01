@@ -110,6 +110,12 @@ fun RecordEditScreen(
     var bench by remember { mutableStateOf(LiftState(LiftMode.MANUAL, "", "", "")) }
     var deadlift by remember { mutableStateOf(LiftState(LiftMode.MANUAL, "", "", "")) }
 
+    LaunchedEffect(profile.heightCm) {
+        if (recordId == 0L && height.isBlank()) {
+            height = profile.heightCm?.let { Format.num(it, 0) } ?: ""
+        }
+    }
+
     LaunchedEffect(recordId) {
         if (recordId > 0) {
             val rwp = container.repository.getWithPhotos(recordId) ?: return@LaunchedEffect
@@ -319,6 +325,23 @@ fun RecordEditScreen(
                         ).any { it != null }
                         if (!anyData && existingPhotos.isEmpty() && pendingPhotos.isEmpty()) {
                             error = "Registra al menos un dato o una foto antes de guardar."
+                            return@PrimaryButton
+                        }
+                        val enteredNumbers = listOf(
+                            weight.parseDouble(), height.parseDouble(), neck.parseDouble(), waist.parseDouble(),
+                            hips.parseDouble(), chest.parseDouble(), underbust.parseDouble(), arm.parseDouble(),
+                            forearm.parseDouble(), thigh.parseDouble(), calf.parseDouble(), manualPgc.parseDouble(),
+                        ).filterNotNull()
+                        if (enteredNumbers.any { !it.isFinite() || it < 0.0 }) {
+                            error = "Usa valores numéricos positivos."
+                            return@PrimaryButton
+                        }
+                        if (weight.parseDouble()?.let { it !in 20.0..500.0 } == true ||
+                            height.parseDouble()?.let { it !in 100.0..250.0 } == true ||
+                            manualPgc.parseDouble()?.let { it !in 0.0..100.0 } == true ||
+                            listOf(neck, waist, hips, chest, underbust, arm, forearm, thigh, calf)
+                                .mapNotNull { it.parseDouble() }.any { it !in 1.0..300.0 }) {
+                            error = "Revisa el peso, estatura, medidas y porcentaje de grasa."
                             return@PrimaryButton
                         }
                         val unit = profile.preferredUnit
