@@ -5,6 +5,10 @@ import android.net.Uri
 import com.tapelog.app.data.local.MeasurementRecordEntity
 import com.tapelog.app.data.local.RecordDao
 import com.tapelog.app.data.local.RecordPhotoEntity
+import com.tapelog.app.data.local.ExerciseEntity
+import com.tapelog.app.data.local.WorkoutSessionEntity
+import com.tapelog.app.data.local.WorkoutExerciseEntity
+import com.tapelog.app.data.local.WorkoutSetEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -46,11 +50,27 @@ data class RecordDto(
 data class PhotoDto(val recordId: Long, val fileName: String, val createdAt: Long)
 
 @Serializable
+data class ExerciseDto(val id: Long, val name: String, val primaryMuscle: String? = null, val notes: String = "", val isArchived: Boolean = false, val createdAt: Long)
+
+@Serializable
+data class WorkoutSessionDto(val id: Long, val startedAt: Long, val endedAt: Long? = null, val status: String, val unit: String, val notes: String = "")
+
+@Serializable
+data class WorkoutExerciseDto(val id: Long, val sessionId: Long, val exerciseId: Long, val orderIndex: Int, val notes: String = "")
+
+@Serializable
+data class WorkoutSetDto(val id: Long, val workoutExerciseId: Long, val setNumber: Int, val weightKg: Double? = null, val repetitions: Int? = null, val rpe: Double? = null, val rir: Double? = null, val isCompleted: Boolean = false, val completedAt: Long? = null)
+
+@Serializable
 data class BackupDto(
-    val version: Int = 1,
+    val version: Int = 2,
     val exportedAt: Long,
     val records: List<RecordDto>,
     val photos: List<PhotoDto>,
+    val exercises: List<ExerciseDto> = emptyList(),
+    val workoutSessions: List<WorkoutSessionDto> = emptyList(),
+    val sessionExercises: List<WorkoutExerciseDto> = emptyList(),
+    val workoutSets: List<WorkoutSetDto> = emptyList(),
 )
 
 /**
@@ -60,6 +80,7 @@ data class BackupDto(
 class BackupManager(
     private val dao: RecordDao,
     private val photoManager: PhotoManager,
+    private val workoutRepository: WorkoutRepository,
     private val context: Context,
 ) {
     private val json = Json { ignoreUnknownKeys = true; prettyPrint = true }
