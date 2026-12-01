@@ -56,6 +56,10 @@ class WorkoutRepository(
         return itemId
     }
 
+    suspend fun saveExerciseNote(item: WorkoutExerciseEntity, note: String) {
+        dao.updateSessionExercise(item.copy(notes = note.take(1000)))
+    }
+
     suspend fun addSet(workoutExerciseId: Long): Long {
         val number = dao.nextSetNumber(workoutExerciseId)
         return dao.insertSet(WorkoutSetEntity(workoutExerciseId = workoutExerciseId, setNumber = number))
