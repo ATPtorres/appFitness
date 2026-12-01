@@ -60,7 +60,7 @@ fun DashboardScreen(
 ) {
     val context = LocalContext.current
     val container = remember { (context.applicationContext as TapelogApp).container }
-    val records by container.repository.records.collectAsStateWithLifecycle()
+    val records by container.repository.records.collectAsStateWithLifecycle(emptyList())
     val profile by container.profileStore.profile.collectAsStateWithLifecycle(Profile())
 
     val sortedDesc = records.sortedByDescending { it.record.timestamp }
