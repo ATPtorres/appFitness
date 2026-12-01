@@ -53,6 +53,9 @@ interface WorkoutDao {
     @Insert
     suspend fun insertSessionExercise(item: WorkoutExerciseEntity): Long
 
+    @Update
+    suspend fun updateSessionExercise(item: WorkoutExerciseEntity)
+
     @Query("SELECT COALESCE(MAX(orderIndex), -1) + 1 FROM session_exercises WHERE sessionId = :sessionId")
     suspend fun nextExerciseOrder(sessionId: Long): Int
 
