@@ -30,8 +30,10 @@ class WorkoutRepository(
         dao.updateExercise(exercise.copy(isArchived = true))
     }
 
-    suspend fun startSession(unit: String): Long =
+    suspend fun startSession(unit: String): Long = database.withTransaction {
+        require(dao.activeSession() == null) { "Ya existe un entrenamiento activo." }
         dao.insertSession(WorkoutSessionEntity(unit = if (unit == "LB") "LB" else "KG"))
+    }
 
     suspend fun activeSession(): WorkoutSessionEntity? = dao.activeSession()
 
