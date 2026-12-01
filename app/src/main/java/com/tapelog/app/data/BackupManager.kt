@@ -67,20 +67,36 @@ class BackupManager(
     suspend fun exportZip(uri: Uri) = withContext(Dispatchers.IO) {
         val records = dao.allRecordsAsc()
         val photos = records.flatMap { dao.photosFor(it.id) }
+        val photoBytes = photos.map { photo ->
+            photo to (photoManager.readBytes(photo.relativePath)
+                ?: error("No se encontró una fotografía registrada. El respaldo no se generó."))
+        }
+        require(photoBytes.size <= 2000) { "Hay demasiadas fotografías para un único respaldo." }
+        require(photoBytes.all { it.second.size <= 20 * 1024 * 1024 }) {
+            "Una fotografía supera el tamaño máximo permitido."
+        }
+        require(photoBytes.sumOf { it.second.size.toLong() } <= 150L * 1024 * 1024) {
+            "Las fotografías superan el tamaño máximo del respaldo."
+        }
         val backup = BackupDto(
             exportedAt = System.currentTimeMillis(),
             records = records.map { it.toDto() },
-            photos = photos.map { PhotoDto(it.recordId, it.relativePath.substringAfterLast('/'), it.createdAt) },
+            photos = photoBytes.map { (photo, _) ->
+                PhotoDto(photo.recordId, photo.relativePath.substringAfterLast('/'), photo.createdAt)
+            },
         )
-        context.contentResolver.openOutputStream(uri)?.use { out ->
-            ZipOutputStream(BufferedOutputStream(out)).use { zip ->
+        val output = context.contentResolver.openOutputStream(uri)
+            ?: error("No se pudo abrir el destino del respaldo.")
+        output.use { raw ->
+            ZipOutputStream(BufferedOutputStream(raw)).use { zip ->
                 zip.putNextEntry(ZipEntry("backup.json"))
-                json.encodeToString(BackupDto.serializer(), backup).byteInputStream().copyTo(zip)
+                val manifest = json.encodeToString(BackupDto.serializer(), backup).toByteArray(Charsets.UTF_8)
+                require(manifest.size <= 8 * 1024 * 1024) { "Los datos superan el tamaño permitido para el respaldo." }
+                zip.write(manifest)
                 zip.closeEntry()
-                for (photo in photos) {
-                    val bytes = photoManager.readBytes(photo.relativePath) ?: continue
+                photoBytes.forEach { (photo, bytes) ->
                     zip.putNextEntry(ZipEntry("photos/${photo.recordId}/${photo.relativePath.substringAfterLast('/')}"))
-                    bytes.inputStream().copyTo(zip)
+                    zip.write(bytes)
                     zip.closeEntry()
                 }
             }
