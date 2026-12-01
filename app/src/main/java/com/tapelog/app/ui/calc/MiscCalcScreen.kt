@@ -53,8 +53,9 @@ fun MiscCalcScreen(onBack: () -> Unit) {
 
     val a = records.firstOrNull { it.record.id == idA }?.record
     val b = records.firstOrNull { it.record.id == idB }?.record
-    val rate = if (a != null && b != null)
-        Indices.weeklyRate(a.timestamp, b.timestamp, metric.selector(a), metric.selector(b)) else null
+    val rate = a?.let { first -> b?.let { second ->
+        Indices.weeklyRate(first.timestamp, second.timestamp, metric.selector(first), metric.selector(second))
+    } }
 
     val latest = sorted.lastOrNull()?.record
     val whr = Indices.whr(latest?.waistCm, latest?.hipsCm)
