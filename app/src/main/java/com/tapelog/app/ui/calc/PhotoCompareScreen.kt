@@ -40,7 +40,7 @@ import com.tapelog.app.ui.common.SectionCard
 fun PhotoCompareScreen(onBack: () -> Unit, onOpenPhoto: (Long) -> Unit) {
     val context = LocalContext.current
     val container = remember { (context.applicationContext as TapelogApp).container }
-    val records by container.repository.records.collectAsStateWithLifecycle()
+    val records by container.repository.records.collectAsStateWithLifecycle(emptyList())
     val sorted = records.sortedBy { it.record.timestamp }
 
     var idA by remember { mutableLongStateOf(sorted.firstOrNull()?.record.id ?: -1L) }
