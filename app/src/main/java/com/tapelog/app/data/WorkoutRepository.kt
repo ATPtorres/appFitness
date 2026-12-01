@@ -75,6 +75,11 @@ class WorkoutRepository(
 
     suspend fun previousSets(exerciseId: Long): List<WorkoutSetEntity> = dao.previousSets(exerciseId)
 
+    suspend fun allExercisesForBackup() = dao.allExercises()
+    suspend fun allSessionsForBackup() = dao.allSessions()
+    suspend fun allSessionExercisesForBackup() = dao.allSessionExercises()
+    suspend fun allSetsForBackup() = dao.allSets()
+
     suspend fun finishSession(sessionId: Long) {
         database.withTransaction {
             val session = dao.getSession(sessionId) ?: return@withTransaction
