@@ -63,7 +63,7 @@ fun DetailScreen(
     val container = remember { (context.applicationContext as TapelogApp).container }
     val scope = rememberCoroutineScope()
     val profile by container.profileStore.profile.collectAsStateWithLifecycle(Profile())
-    val records by container.repository.records.collectAsStateWithLifecycle()
+    val records by container.repository.records.collectAsStateWithLifecycle(emptyList())
     var rwp by remember { mutableStateOf<RecordWithPhotos?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
 
