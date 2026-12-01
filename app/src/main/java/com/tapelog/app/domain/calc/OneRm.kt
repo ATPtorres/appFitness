@@ -13,11 +13,12 @@ object OneRm {
 
     /** Epley: 1RM = w * (1 + r/30); con r = 1 el 1RM = w. */
     fun epley(weight: Double, reps: Int): Double =
-        if (reps <= 1) weight else weight * (1.0 + reps / 30.0)
+        if (!weight.isFinite() || weight <= 0.0 || reps !in 1..15) 0.0
+        else if (reps == 1) weight else weight * (1.0 + reps / 30.0)
 
     /** Brzycki: 1RM = w * 36 / (37 - r); válido para r <= 12. */
     fun brzycki(weight: Double, reps: Int): Double? =
-        if (reps in 2..12) weight * 36.0 / (37.0 - reps) else null
+        if (weight.isFinite() && weight > 0.0 && reps in 2..12) weight * 36.0 / (37.0 - reps) else null
 
     /** Estimador principal: Epley; promedia con Brzycki cuando es válido. */
     fun estimate(weight: Double, reps: Int): Double {

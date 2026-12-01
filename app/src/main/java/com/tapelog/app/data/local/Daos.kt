@@ -56,6 +56,20 @@ interface RecordDao {
     @Query("DELETE FROM records")
     suspend fun clearAll()
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertRecords(records: List<MeasurementRecordEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertPhotos(photos: List<RecordPhotoEntity>)
+
+    @Transaction
+    suspend fun replaceAll(records: List<MeasurementRecordEntity>, photos: List<RecordPhotoEntity>) {
+        clearPhotos()
+        clearAll()
+        insertRecords(records)
+        if (photos.isNotEmpty()) insertPhotos(photos)
+    }
+
     @Query("DELETE FROM photos")
     suspend fun clearPhotos()
 }

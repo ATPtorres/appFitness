@@ -1,6 +1,7 @@
 package com.tapelog.app.ui.detail
 
 import android.widget.Toast
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,6 +16,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -28,6 +30,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
 import com.tapelog.app.TapelogApp
 import com.tapelog.app.core.Format
@@ -45,6 +48,8 @@ import com.tapelog.app.ui.common.DeltaText
 import com.tapelog.app.ui.common.RowButton
 import com.tapelog.app.ui.common.ScreenScaffold
 import com.tapelog.app.ui.common.SectionCard
+import com.tapelog.app.ui.progress.ProgressViewModel
+import com.tapelog.app.ui.progress.ProgressViewModelFactory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -54,12 +59,19 @@ fun CompareScreen(onBack: () -> Unit, onOpenPhoto: (Long) -> Unit) {
     val context = LocalContext.current
     val container = remember { (context.applicationContext as TapelogApp).container }
     val scope = rememberCoroutineScope()
-    val profile by container.profileStore.profile.collectAsStateWithLifecycle(Profile())
-    val records by container.repository.records.collectAsStateWithLifecycle()
+    val progressViewModel: ProgressViewModel = viewModel(factory = ProgressViewModelFactory(container))
+    val progress by progressViewModel.uiState.collectAsStateWithLifecycle()
+    val profile = progress.profile
+    val records = progress.records
 
     val sorted = records.sortedBy { it.record.timestamp }
-    var idA by remember { mutableLongStateOf(sorted.firstOrNull()?.record.id ?: -1L) }
-    var idB by remember { mutableLongStateOf(sorted.lastOrNull()?.record.id ?: -1L) }
+    var idA by remember { mutableLongStateOf(sorted.firstOrNull()?.record?.id ?: -1L) }
+    var idB by remember { mutableLongStateOf(sorted.lastOrNull()?.record?.id ?: -1L) }
+    LaunchedEffect(records) {
+        val ids = records.map { it.record.id }.toSet()
+        if (idA !in ids) idA = sorted.firstOrNull()?.record?.id ?: -1L
+        if (idB !in ids) idB = sorted.lastOrNull()?.record?.id ?: -1L
+    }
     val a = records.firstOrNull { it.record.id == idA }
     val b = records.firstOrNull { it.record.id == idB }
 
@@ -185,7 +197,7 @@ fun CompareScreen(onBack: () -> Unit, onOpenPhoto: (Long) -> Unit) {
 }
 
 private fun Modifier.clickableNoRipple(onClick: () -> Unit): Modifier =
-    this.then(androidx.compose.foundation.clickable(onClick = onClick))
+    this.clickable(onClick = onClick)
 
 @Composable
 private fun CompareRow(row: DeltaRow) {

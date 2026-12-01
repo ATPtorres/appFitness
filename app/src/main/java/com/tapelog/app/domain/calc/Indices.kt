@@ -1,6 +1,5 @@
 package com.tapelog.app.domain.calc
 
-import kotlin.math.abs
 
 object Indices {
 
@@ -22,7 +21,8 @@ object Indices {
     /** Ritmo promedio semanal entre dos fechas para una métrica. */
     fun weeklyRate(prevMs: Long, currMs: Long, prevValue: Double?, currValue: Double?): WeeklyRate? {
         if (prevValue == null || currValue == null) return null
-        val days = abs(currMs - prevMs) / 86_400_000.0
+        val days = (currMs - prevMs) / 86_400_000.0
+        if (days <= 0.0) return null
         val total = currValue - prevValue
         return WeeklyRate(
             changeTotal = total,

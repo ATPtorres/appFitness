@@ -24,7 +24,12 @@ class PhotoManager(private val context: Context) {
     private val pendingDir get() = File(root, "pending").apply { mkdirs() }
     private val reportsDir get() = File(root, "reports").apply { mkdirs() }
 
-    fun resolve(relativePath: String): File = File(root, relativePath)
+    fun resolve(relativePath: String): File {
+        val base = root.canonicalFile
+        val target = File(base, relativePath).canonicalFile
+        require(target.path.startsWith(base.path + File.separator)) { "Ruta de archivo no válida." }
+        return target
+    }
 
     fun captureTempFile(): File = File(pendingDir, "capture_${System.currentTimeMillis()}.jpg")
 
@@ -36,9 +41,25 @@ class PhotoManager(private val context: Context) {
 
     /** Importa la foto tomada con la cámara (archivo temporal de la app). */
     fun importCameraFile(file: File, recordId: Long?): String? {
-        val bitmap = BitmapFactory.decodeFile(file.absolutePath) ?: return null
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.absolutePath, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+            file.delete()
+            return null
+        }
+        var sample = 1
+        while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 1280) sample *= 2
+        val bitmap = BitmapFactory.decodeFile(
+            file.absolutePath,
+            BitmapFactory.Options().apply { inSampleSize = sample },
+        ) ?: run { file.delete(); return null }
         file.delete()
-        return persist(bitmap, recordId)
+        val scaled = if (maxOf(bitmap.width, bitmap.height) > 1280) {
+            val factor = 1280.0 / maxOf(bitmap.width, bitmap.height)
+            Bitmap.createScaledBitmap(bitmap, (bitmap.width * factor).toInt(), (bitmap.height * factor).toInt(), true)
+                .also { if (it !== bitmap) bitmap.recycle() }
+        } else bitmap
+        return persist(scaled, recordId)
     }
 
     /** Mueve una foto pendiente (nuevo registro) a la carpeta definitiva del registro. */
@@ -69,12 +90,38 @@ class PhotoManager(private val context: Context) {
         return count to bytes
     }
 
-    /** Escribe bytes restaurados desde un respaldo ZIP. */
-    fun writeRestoredImage(recordId: Long, fileName: String, bytes: ByteArray): String {
+    /** Escribe una imagen restaurada con nombre generado localmente. */
+    fun writeRestoredImage(recordId: Long, bytes: ByteArray): String {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        require(bounds.outWidth > 0 && bounds.outHeight > 0) { "Una fotografía del respaldo no es válida." }
+        var sample = 1
+        while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 1280) sample *= 2
+        val bitmap = BitmapFactory.decodeByteArray(
+            bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample },
+        ) ?: error("No se pudo procesar una fotografía del respaldo.")
+        val scaled = if (maxOf(bitmap.width, bitmap.height) > 1280) {
+            val factor = 1280.0 / maxOf(bitmap.width, bitmap.height)
+            Bitmap.createScaledBitmap(bitmap, (bitmap.width * factor).toInt(), (bitmap.height * factor).toInt(), true)
+                .also { if (it !== bitmap) bitmap.recycle() }
+        } else bitmap
         val dir = File(photosRoot, recordId.toString()).apply { mkdirs() }
-        val file = File(dir, fileName)
-        FileOutputStream(file).use { it.write(bytes) }
-        return "photos/$recordId/$fileName"
+        val file = File(dir, "${UUID.randomUUID()}.jpg")
+        try {
+            FileOutputStream(file).use { out -> scaled.compress(Bitmap.CompressFormat.JPEG, 80, out) }
+        } finally {
+            scaled.recycle()
+        }
+        return "photos/$recordId/${file.name}"
+    }
+
+    fun deleteAllExcept(keepRelativePaths: List<String>) {
+        val keep = keepRelativePaths.map { resolve(it).canonicalPath }.toSet()
+        photosRoot.walkTopDown().filter { it.isFile && it.canonicalPath !in keep }.forEach { it.delete() }
+        photosRoot.walkBottomUp()
+            .filter { it.isDirectory && it != photosRoot && it.listFiles().isNullOrEmpty() }
+            .forEach { it.delete() }
+        pendingDir.listFiles()?.forEach { it.delete() }
     }
 
     fun reportsDir(): File = reportsDir
@@ -82,10 +129,13 @@ class PhotoManager(private val context: Context) {
     private fun persist(bitmap: Bitmap, recordId: Long?): String {
         val dir = if (recordId != null) File(photosRoot, recordId.toString()).apply { mkdirs() } else pendingDir
         val file = File(dir, "${UUID.randomUUID()}.jpg")
-        FileOutputStream(file).use { out ->
-            bitmap.compress(Bitmap.CompressFormat.JPEG, 80, out)
+        try {
+            FileOutputStream(file).use { out ->
+                bitmap.compress(Bitmap.CompressFormat.JPEG, 80, out)
+            }
+        } finally {
+            bitmap.recycle()
         }
-        bitmap.recycle()
         val prefix = if (recordId != null) "photos/$recordId" else "pending"
         return "$prefix/${file.name}"
     }
@@ -109,7 +159,9 @@ class PhotoManager(private val context: Context) {
             val h = bitmap.height
             if (maxOf(w, h) > maxDim) {
                 val scale = maxDim.toDouble() / maxOf(w, h)
-                bitmap = Bitmap.createScaledBitmap(bitmap, (w * scale).toInt(), (h * scale).toInt(), true)
+                val original = bitmap
+                bitmap = Bitmap.createScaledBitmap(original, (w * scale).toInt().coerceAtLeast(1), (h * scale).toInt().coerceAtLeast(1), true)
+                if (bitmap !== original) original.recycle()
             }
             return bitmap
         }

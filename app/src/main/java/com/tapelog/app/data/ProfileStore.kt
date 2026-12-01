@@ -1,6 +1,7 @@
 package com.tapelog.app.data
 
 import android.content.Context
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
@@ -26,20 +27,24 @@ class ProfileStore(private val context: Context) {
         val ACTIVITY = stringPreferencesKey("activity")
         val UNIT = stringPreferencesKey("unit")
         val BAR = doublePreferencesKey("bar_kg")
+        val BAR_UNIT_MIGRATED = booleanPreferencesKey("bar_unit_migrated")
         val PLATES = stringPreferencesKey("plates_csv")
         val BASELINE = stringPreferencesKey("baseline")
     }
 
     val profile: Flow<Profile> = context.profileDataStore.data.map { p ->
+        val storedUnit = p[Keys.UNIT]?.let { runCatching { WeightUnit.valueOf(it) }.getOrNull() } ?: WeightUnit.KG
+        val storedBar = p[Keys.BAR] ?: 20.0
+        val barInKg = if (p[Keys.BAR_UNIT_MIGRATED] != true && storedUnit == WeightUnit.LB)
+            storedBar / 2.2046226218 else storedBar
         Profile(
             age = p[Keys.AGE],
             sex = p[Keys.SEX]?.let { runCatching { Sex.valueOf(it) }.getOrNull() },
             heightCm = p[Keys.HEIGHT],
             activityLevel = p[Keys.ACTIVITY]
                 ?.let { runCatching { ActivityLevel.valueOf(it) }.getOrNull() } ?: ActivityLevel.MODERATE,
-            preferredUnit = p[Keys.UNIT]
-                ?.let { runCatching { WeightUnit.valueOf(it) }.getOrNull() } ?: WeightUnit.KG,
-            defaultBarWeightKg = p[Keys.BAR] ?: 20.0,
+            preferredUnit = storedUnit,
+            defaultBarWeightKg = barInKg,
             platesKgCsv = p[Keys.PLATES] ?: "25,20,15,10,5,2.5,1.25",
             compareBaseline = p[Keys.BASELINE]
                 ?.let { runCatching { CompareBaseline.valueOf(it) }.getOrNull() } ?: CompareBaseline.LAST,
@@ -56,6 +61,7 @@ class ProfileStore(private val context: Context) {
             p[Keys.ACTIVITY] = next.activityLevel.name
             p[Keys.UNIT] = next.preferredUnit.name
             p[Keys.BAR] = next.defaultBarWeightKg
+            p[Keys.BAR_UNIT_MIGRATED] = true
             p[Keys.PLATES] = next.platesKgCsv
             p[Keys.BASELINE] = next.compareBaseline.name
         }

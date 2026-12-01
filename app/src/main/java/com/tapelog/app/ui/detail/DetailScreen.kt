@@ -2,6 +2,7 @@ package com.tapelog.app.ui.detail
 
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -51,6 +52,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DetailScreen(
     recordId: Long,
@@ -63,7 +65,7 @@ fun DetailScreen(
     val container = remember { (context.applicationContext as TapelogApp).container }
     val scope = rememberCoroutineScope()
     val profile by container.profileStore.profile.collectAsStateWithLifecycle(Profile())
-    val records by container.repository.records.collectAsStateWithLifecycle()
+    val records by container.repository.records.collectAsStateWithLifecycle(emptyList())
     var rwp by remember { mutableStateOf<RecordWithPhotos?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
 

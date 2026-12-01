@@ -14,6 +14,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -43,18 +44,25 @@ private enum class Metric(val label: String, val unit: String, val selector: (co
 fun MiscCalcScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val container = remember { (context.applicationContext as TapelogApp).container }
-    val records by container.repository.records.collectAsStateWithLifecycle()
+    val records by container.repository.records.collectAsStateWithLifecycle(emptyList())
     val sorted = records.sortedBy { it.record.timestamp }
 
-    var idA by remember { mutableLongStateOf(sorted.firstOrNull()?.record.id ?: -1L) }
-    var idB by remember { mutableLongStateOf(sorted.lastOrNull()?.record.id ?: -1L) }
+    var idA by remember { mutableLongStateOf(sorted.firstOrNull()?.record?.id ?: -1L) }
+    var idB by remember { mutableLongStateOf(sorted.lastOrNull()?.record?.id ?: -1L) }
+    LaunchedEffect(records) {
+        val ids = sorted.map { it.record.id }.toSet()
+        if (idA !in ids) idA = sorted.firstOrNull()?.record?.id ?: -1L
+        if (idB !in ids) idB = sorted.lastOrNull()?.record?.id ?: -1L
+    }
+
     var metric by remember { mutableStateOf(Metric.PESO) }
     var metricMenu by remember { mutableStateOf(false) }
 
     val a = records.firstOrNull { it.record.id == idA }?.record
     val b = records.firstOrNull { it.record.id == idB }?.record
-    val rate = if (a != null && b != null)
-        Indices.weeklyRate(a.timestamp, b.timestamp, metric.selector(a), metric.selector(b)) else null
+    val rate = a?.let { first -> b?.let { second ->
+        Indices.weeklyRate(first.timestamp, second.timestamp, metric.selector(first), metric.selector(second))
+    } }
 
     val latest = sorted.lastOrNull()?.record
     val whr = Indices.whr(latest?.waistCm, latest?.hipsCm)

@@ -32,6 +32,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tapelog.app.TapelogApp
 import com.tapelog.app.core.Format
+import com.tapelog.app.core.fromKg
+import com.tapelog.app.core.toKg
 import com.tapelog.app.core.TapeRed
 import com.tapelog.app.core.TapeText
 import com.tapelog.app.core.TapeTextMuted
@@ -75,7 +77,7 @@ fun SettingsScreen() {
         height = profile.heightCm?.let { Format.num(it, 0) } ?: ""
         activity = profile.activityLevel
         unit = profile.preferredUnit
-        bar = Format.num(profile.defaultBarWeightKg, 0)
+        bar = Format.num(profile.defaultBarWeightKg.fromKg(profile.preferredUnit), 1)
         plates = profile.platesKgCsv
         baseline = profile.compareBaseline
         stats = container.photoManager.photosStats()
@@ -83,21 +85,26 @@ fun SettingsScreen() {
 
     val exportZip = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
         if (uri != null) scope.launch {
-            container.backupManager.exportZip(uri)
-            Toast.makeText(context, "Respaldo ZIP exportado", Toast.LENGTH_LONG).show()
+            runCatching { container.backupManager.exportZip(uri) }
+                .onSuccess { Toast.makeText(context, "Respaldo ZIP exportado", Toast.LENGTH_LONG).show() }
+                .onFailure { Toast.makeText(context, "No se pudo exportar: ${it.message}", Toast.LENGTH_LONG).show() }
         }
     }
     val importZip = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) scope.launch {
             runCatching { container.backupManager.importZip(uri) }
-                .onSuccess { Toast.makeText(context, "Respaldo restaurado", Toast.LENGTH_LONG).show() }
+                .onSuccess {
+                    stats = container.photoManager.photosStats()
+                    Toast.makeText(context, "Respaldo restaurado", Toast.LENGTH_LONG).show()
+                }
                 .onFailure { Toast.makeText(context, "Error al restaurar: ${it.message}", Toast.LENGTH_LONG).show() }
         }
     }
     val exportCsv = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
         if (uri != null) scope.launch {
-            container.backupManager.exportCsv(uri)
-            Toast.makeText(context, "CSV exportado", Toast.LENGTH_LONG).show()
+            runCatching { container.backupManager.exportCsv(uri) }
+                .onSuccess { Toast.makeText(context, "CSV exportado", Toast.LENGTH_LONG).show() }
+                .onFailure { Toast.makeText(context, "No se pudo exportar CSV: ${it.message}", Toast.LENGTH_LONG).show() }
         }
     }
 
@@ -128,13 +135,13 @@ fun SettingsScreen() {
                     Spacer(Modifier.height(6.dp))
                     Text("Unidad preferida de carga", color = TapeTextMuted, style = tabularBody)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(selected = unit == WeightUnit.KG, onClick = { unit = WeightUnit.KG }, label = { Text("kg") })
-                        FilterChip(selected = unit == WeightUnit.LB, onClick = { unit = WeightUnit.LB }, label = { Text("lb") })
+                        FilterChip(selected = unit == WeightUnit.KG, onClick = { bar = Format.num((bar.parseDouble() ?: 20.0).toKg(unit), 1); unit = WeightUnit.KG }, label = { Text("kg") })
+                        FilterChip(selected = unit == WeightUnit.LB, onClick = { bar = Format.num((bar.parseDouble() ?: 20.0).toKg(unit).fromKg(WeightUnit.LB), 1); unit = WeightUnit.LB }, label = { Text("lb") })
                     }
                     Spacer(Modifier.height(10.dp))
                     NumField("Peso de barra por defecto", bar, { bar = it }, unit = unit.label)
                     Spacer(Modifier.height(10.dp))
-                    NumField("Discos disponibles (CSV)", plates, { plates = it }, modifier = Modifier.fillMaxWidth())
+                    NumField("Discos disponibles (CSV, siempre en kg)", plates, { plates = it }, modifier = Modifier.fillMaxWidth())
                     Spacer(Modifier.height(10.dp))
                     Text("Referencia de comparación por defecto", color = TapeTextMuted, style = tabularBody)
                     TextButton(onClick = { baselineMenu = true }) { Text(baseline.label, color = TapeText) }
@@ -153,7 +160,7 @@ fun SettingsScreen() {
                                     heightCm = height.parseDouble(),
                                     activityLevel = activity,
                                     preferredUnit = unit,
-                                    defaultBarWeightKg = bar.parseDouble() ?: 20.0,
+                                    defaultBarWeightKg = (bar.parseDouble() ?: 20.0).toKg(unit),
                                     platesKgCsv = plates,
                                     compareBaseline = baseline,
                                 )

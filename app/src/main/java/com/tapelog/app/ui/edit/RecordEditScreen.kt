@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -71,7 +72,7 @@ private data class LiftState(
     val reps: String,
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun RecordEditScreen(
     recordId: Long,
@@ -110,7 +111,13 @@ fun RecordEditScreen(
     var bench by remember { mutableStateOf(LiftState(LiftMode.MANUAL, "", "", "")) }
     var deadlift by remember { mutableStateOf(LiftState(LiftMode.MANUAL, "", "", "")) }
 
-    LaunchedEffect(recordId) {
+    LaunchedEffect(profile.heightCm) {
+        if (recordId == 0L && height.isBlank()) {
+            height = profile.heightCm?.let { Format.num(it, 0) } ?: ""
+        }
+    }
+
+    LaunchedEffect(recordId, profile.preferredUnit) {
         if (recordId > 0) {
             val rwp = container.repository.getWithPhotos(recordId) ?: return@LaunchedEffect
             val r = rwp.record
@@ -150,7 +157,8 @@ fun RecordEditScreen(
     }
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) {
-            val (uri, file) = prepareCamera()
+            val file = container.photoManager.captureTempFile()
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
             captureFile = file
             takePictureLauncher.launch(uri)
         }
@@ -161,12 +169,6 @@ fun RecordEditScreen(
         }
     }
 
-    fun prepareCamera(): Pair<Uri, File> {
-        val file = container.photoManager.captureTempFile()
-        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-        return uri to file
-    }
-
     fun launchCamera() {
         val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
             android.content.pm.PackageManager.PERMISSION_GRANTED
@@ -174,7 +176,8 @@ fun RecordEditScreen(
             permissionLauncher.launch(Manifest.permission.CAMERA)
             return
         }
-        val (uri, file) = prepareCamera()
+        val file = container.photoManager.captureTempFile()
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
         captureFile = file
         takePictureLauncher.launch(uri)
     }
@@ -314,11 +317,53 @@ fun RecordEditScreen(
                     text = "Guardar registro",
                     onClick = {
                         val anyData = listOf(
-                            weight.parseDouble(), neck.parseDouble(), waist.parseDouble(), hips.parseDouble(),
-                            chest.parseDouble(), arm.parseDouble(), thigh.parseDouble(), manualPgc.parseDouble(),
+                            weight.parseDouble(), height.parseDouble(), neck.parseDouble(), waist.parseDouble(), hips.parseDouble(),
+                            chest.parseDouble(), underbust.parseDouble(), arm.parseDouble(), forearm.parseDouble(),
+                            thigh.parseDouble(), calf.parseDouble(), manualPgc.parseDouble(),
+                            squat.manual.parseDouble(), squat.weight.parseDouble(), bench.manual.parseDouble(),
+                            bench.weight.parseDouble(), deadlift.manual.parseDouble(), deadlift.weight.parseDouble(),
                         ).any { it != null }
                         if (!anyData && existingPhotos.isEmpty() && pendingPhotos.isEmpty()) {
                             error = "Registra al menos un dato o una foto antes de guardar."
+                            return@PrimaryButton
+                        }
+                        val liftStates = listOf(squat, bench, deadlift)
+                        val invalidLiftInput = liftStates.any { state ->
+                            when (state.mode) {
+                                LiftMode.MANUAL -> state.manual.isNotBlank() &&
+                                    (state.manual.parseDouble()?.let { it.isFinite() && it > 0.0 } != true)
+                                LiftMode.BY_REPS -> (state.weight.isNotBlank() || state.reps.isNotBlank()) &&
+                                    (state.weight.parseDouble()?.let { it.isFinite() && it > 0.0 } != true ||
+                                        state.reps.toIntOrNull()?.let { it in 1..15 } != true)
+                            }
+                        }
+                        if (invalidLiftInput) {
+                            error = "Revisa los pesos y repeticiones de los ejercicios básicos."
+                            return@PrimaryButton
+                        }
+                        val numericTexts = listOf(
+                            weight, height, neck, waist, hips, chest, underbust, arm, forearm, thigh, calf,
+                            manualPgc, squat.manual, squat.weight, bench.manual, bench.weight, deadlift.manual, deadlift.weight,
+                        )
+                        if (numericTexts.any { it.isNotBlank() && it.parseDouble() == null }) {
+                            error = "Corrige los campos numéricos antes de guardar."
+                            return@PrimaryButton
+                        }
+                        val enteredNumbers = listOf(
+                            weight.parseDouble(), height.parseDouble(), neck.parseDouble(), waist.parseDouble(),
+                            hips.parseDouble(), chest.parseDouble(), underbust.parseDouble(), arm.parseDouble(),
+                            forearm.parseDouble(), thigh.parseDouble(), calf.parseDouble(), manualPgc.parseDouble(),
+                        ).filterNotNull()
+                        if (enteredNumbers.any { !it.isFinite() || it < 0.0 }) {
+                            error = "Usa valores numéricos positivos."
+                            return@PrimaryButton
+                        }
+                        if (weight.parseDouble()?.let { it !in 20.0..500.0 } == true ||
+                            height.parseDouble()?.let { it !in 100.0..250.0 } == true ||
+                            manualPgc.parseDouble()?.let { it !in 0.0..100.0 } == true ||
+                            listOf(neck, waist, hips, chest, underbust, arm, forearm, thigh, calf)
+                                .mapNotNull { it.parseDouble() }.any { it !in 1.0..300.0 }) {
+                            error = "Revisa el peso, estatura, medidas y porcentaje de grasa."
                             return@PrimaryButton
                         }
                         val unit = profile.preferredUnit

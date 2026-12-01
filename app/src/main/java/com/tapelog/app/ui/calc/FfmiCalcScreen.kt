@@ -12,6 +12,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -41,7 +42,7 @@ fun FfmiCalcScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val container = remember { (context.applicationContext as TapelogApp).container }
     val profile by container.profileStore.profile.collectAsStateWithLifecycle(Profile())
-    val records by container.repository.records.collectAsStateWithLifecycle()
+    val records by container.repository.records.collectAsStateWithLifecycle(emptyList())
     val latest = records.maxByOrNull { it.record.timestamp }
 
     var mode by remember { mutableStateOf("marina") }
@@ -52,12 +53,19 @@ fun FfmiCalcScreen(onBack: () -> Unit) {
     var neck by remember { mutableStateOf("") }
     var hips by remember { mutableStateOf("") }
 
+    androidx.compose.runtime.LaunchedEffect(profile.heightCm) {
+        if (height.isBlank()) height = profile.heightCm?.let { Format.num(it, 0) } ?: ""
+    }
+
     val marinaPgc = NavyBodyFat.calculate(
         profile.sex, waist.parseDouble(), neck.parseDouble(), hips.parseDouble(), height.parseDouble(),
     )
     val effectivePgc = if (mode == "manual") manualPgc.parseDouble() else marinaPgc
-    val comp = if (weight.parseDouble() != null && effectivePgc != null && height.parseDouble() != null)
-        BodyComposition.compute(weight.parseDouble()!!, effectivePgc, height.parseDouble()!!) else null
+    val validWeight = weight.parseDouble()?.takeIf { it in 20.0..500.0 }
+    val validHeight = height.parseDouble()?.takeIf { it in 100.0..250.0 }
+    val validPgc = effectivePgc?.takeIf { it in 0.0..100.0 }
+    val comp = if (validWeight != null && validPgc != null && validHeight != null)
+        BodyComposition.compute(validWeight, validPgc, validHeight) else null
 
     ScreenScaffold(title = "Calculadora FFMI", onBack = onBack) { padding ->
         LazyColumn(
@@ -106,7 +114,7 @@ fun FfmiCalcScreen(onBack: () -> Unit) {
             item {
                 SectionCard(title = "Resultados") {
                     if (comp == null) {
-                        Text("Completa peso, estatura y % PGC para ver resultados.", color = TapeTextMuted, style = tabularBody)
+                        Text("Completa peso (20–500 kg), estatura (100–250 cm) y un PGC válido (0–100%).", color = TapeTextMuted, style = tabularBody)
                     } else {
                         ResultRow("Masa grasa", "${Format.num(comp.fatMassKg)} kg")
                         ResultRow("Masa libre de grasa (FFM)", "${Format.num(comp.ffmKg)} kg")

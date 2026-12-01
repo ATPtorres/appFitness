@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.tapelog.app.TapelogApp
 import com.tapelog.app.core.Format
 import com.tapelog.app.core.TapeText
@@ -48,6 +49,8 @@ import com.tapelog.app.ui.common.RowButton
 import com.tapelog.app.ui.common.SectionCard
 import com.tapelog.app.ui.common.StatBlock
 import com.tapelog.app.ui.nav.Routes
+import com.tapelog.app.ui.progress.ProgressViewModel
+import com.tapelog.app.ui.progress.ProgressViewModelFactory
 
 @Composable
 fun DashboardScreen(
@@ -60,8 +63,10 @@ fun DashboardScreen(
 ) {
     val context = LocalContext.current
     val container = remember { (context.applicationContext as TapelogApp).container }
-    val records by container.repository.records.collectAsStateWithLifecycle()
-    val profile by container.profileStore.profile.collectAsStateWithLifecycle(Profile())
+    val progressViewModel: ProgressViewModel = viewModel(factory = ProgressViewModelFactory(container))
+    val progress by progressViewModel.uiState.collectAsStateWithLifecycle()
+    val records = progress.records
+    val profile = progress.profile
 
     val sortedDesc = records.sortedByDescending { it.record.timestamp }
     val latest = sortedDesc.firstOrNull()
@@ -115,6 +120,28 @@ fun DashboardScreen(
                         Spacer(Modifier.height(8.dp))
                         Text("Nota: ${latestRec.note}", color = TapeTextMuted, style = tabularBody)
                     }
+                }
+            }
+
+            item {
+                val oldest = records.minByOrNull { it.record.timestamp }?.record
+                val trackingDays = oldest?.let { ((latestRec.timestamp - it.timestamp).coerceAtLeast(0L) / 86_400_000L) }
+                val weightChange = baseline?.record?.weightKg?.let { previous ->
+                    latestRec.weightKg?.minus(previous)
+                }
+                SectionCard(title = "Resumen general") {
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+                        StatBlock("Registros", records.size.toString(), "", Modifier.weight(1f), accent = true)
+                        StatBlock("Seguimiento", trackingDays?.let { "${it}d" } ?: "--", "", Modifier.weight(1f))
+                        StatBlock("Cambio peso", Format.signed(weightChange, 1, "kg"), "", Modifier.weight(1f))
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        if (oldest != null) "Desde ${Format.date(oldest.timestamp)} · referencia: ${baseline?.let { Format.date(it.record.timestamp) } ?: "sin referencia"}"
+                        else "Aún no hay suficiente historial.",
+                        color = TapeTextMuted,
+                        style = tabularBody,
+                    )
                 }
             }
 

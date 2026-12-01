@@ -12,19 +12,19 @@ object NavyBodyFat {
     /** Hombre: cintura y cuello (altura en cm). */
     fun male(waistCm: Double, neckCm: Double, heightCm: Double): Double? {
         val diff = waistCm - neckCm
-        if (diff <= 0 || heightCm <= 0) return null
+        if (!diff.isFinite() || !heightCm.isFinite() || diff <= 0 || heightCm !in 100.0..250.0) return null
         val denom = 1.0324 - 0.19077 * log10(diff) + 0.15456 * log10(heightCm)
-        if (denom <= 0) return null
-        return 495.0 / denom - 450.0
+        if (denom <= 0 || !denom.isFinite()) return null
+        return (495.0 / denom - 450.0).takeIf { it.isFinite() && it in 0.0..100.0 }
     }
 
     /** Mujer: cintura + cadera - cuello (altura en cm). */
     fun female(waistCm: Double, hipsCm: Double, neckCm: Double, heightCm: Double): Double? {
         val diff = waistCm + hipsCm - neckCm
-        if (diff <= 0 || heightCm <= 0) return null
+        if (!diff.isFinite() || !heightCm.isFinite() || diff <= 0 || heightCm !in 100.0..250.0) return null
         val denom = 1.29579 - 0.35004 * log10(diff) + 0.22100 * log10(heightCm)
-        if (denom <= 0) return null
-        return 495.0 / denom - 450.0
+        if (denom <= 0 || !denom.isFinite()) return null
+        return (495.0 / denom - 450.0).takeIf { it.isFinite() && it in 0.0..100.0 }
     }
 
     /** Rama polimórfica según sexo; devuelve null si faltan datos del sexo. */
