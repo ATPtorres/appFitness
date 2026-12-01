@@ -126,9 +126,9 @@ fun DashboardScreen(
             item {
                 val oldest = records.minByOrNull { it.record.timestamp }?.record
                 val trackingDays = oldest?.let { ((latestRec.timestamp - it.timestamp).coerceAtLeast(0L) / 86_400_000L) }
-                val weightChange = if (baseline?.record?.weightKg != null && latestRec.weightKg != null) {
-                    latestRec.weightKg!! - baseline.record.weightKg!!
-                } else null
+                val weightChange = baseline?.record?.weightKg?.let { previous ->
+                    latestRec.weightKg?.minus(previous)
+                }
                 SectionCard(title = "Resumen general") {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
                         StatBlock("Registros", records.size.toString(), "", Modifier.weight(1f), accent = true)
