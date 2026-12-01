@@ -327,6 +327,20 @@ fun RecordEditScreen(
                             error = "Registra al menos un dato o una foto antes de guardar."
                             return@PrimaryButton
                         }
+                        val liftStates = listOf(squat, bench, deadlift)
+                        val invalidLiftInput = liftStates.any { state ->
+                            when (state.mode) {
+                                LiftMode.MANUAL -> state.manual.isNotBlank() &&
+                                    (state.manual.parseDouble()?.let { it.isFinite() && it > 0.0 } != true)
+                                LiftMode.BY_REPS -> state.weight.isNotBlank() || state.reps.isNotBlank() &&
+                                    (state.weight.parseDouble()?.let { it.isFinite() && it > 0.0 } != true ||
+                                        state.reps.toIntOrNull()?.let { it in 1..15 } != true)
+                            }
+                        }
+                        if (invalidLiftInput) {
+                            error = "Revisa los pesos y repeticiones de los ejercicios básicos."
+                            return@PrimaryButton
+                        }
                         val enteredNumbers = listOf(
                             weight.parseDouble(), height.parseDouble(), neck.parseDouble(), waist.parseDouble(),
                             hips.parseDouble(), chest.parseDouble(), underbust.parseDouble(), arm.parseDouble(),
