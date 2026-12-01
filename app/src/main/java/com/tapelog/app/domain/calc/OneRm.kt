@@ -17,7 +17,7 @@ object OneRm {
 
     /** Brzycki: 1RM = w * 36 / (37 - r); válido para r <= 12. */
     fun brzycki(weight: Double, reps: Int): Double? =
-        if (reps in 2..12) weight * 36.0 / (37.0 - reps) else null
+        if (weight.isFinite() && weight > 0.0 && reps in 2..12) weight * 36.0 / (37.0 - reps) else null
 
     /** Estimador principal: Epley; promedia con Brzycki cuando es válido. */
     fun estimate(weight: Double, reps: Int): Double {
