@@ -45,19 +45,14 @@ class WorkoutViewModel(
             combine(repository.exercises, repository.sessions, profileStore.profile) { exercises, sessions, profile ->
                 Triple(exercises, sessions, profile.preferredUnit)
             }.collect { (exercises, sessions, unit) ->
-                _state.value = _state.value.copy(
-                    exercises = exercises,
-                    sessions = sessions,
-                    preferredUnit = unit,
-                )
+                _state.value = _state.value.copy(exercises = exercises, sessions = sessions, preferredUnit = unit)
             }
         }
         refreshActiveSession()
     }
 
     fun startSession() = launchAction {
-        val unit = profileStore.profile.first().preferredUnit.name
-        repository.startSession(unit)
+        repository.startSession(profileStore.profile.first().preferredUnit.name)
         refresh()
     }
 
@@ -84,9 +79,7 @@ class WorkoutViewModel(
 
     fun completeSet(set: WorkoutSetEntity, displayWeight: Double?, unit: String) = launchAction {
         repository.saveSet(set, displayWeight, unit)
-        repository.completeSet(set.copy(weightKg = displayWeight?.let {
-            if (unit == "LB") it / 2.2046226218 else it
-        }))
+        repository.completeSet(set.id)
         refresh()
     }
 
