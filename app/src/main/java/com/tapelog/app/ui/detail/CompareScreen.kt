@@ -29,6 +29,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
 import com.tapelog.app.TapelogApp
 import com.tapelog.app.core.Format
@@ -46,6 +47,8 @@ import com.tapelog.app.ui.common.DeltaText
 import com.tapelog.app.ui.common.RowButton
 import com.tapelog.app.ui.common.ScreenScaffold
 import com.tapelog.app.ui.common.SectionCard
+import com.tapelog.app.ui.progress.ProgressViewModel
+import com.tapelog.app.ui.progress.ProgressViewModelFactory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -55,8 +58,10 @@ fun CompareScreen(onBack: () -> Unit, onOpenPhoto: (Long) -> Unit) {
     val context = LocalContext.current
     val container = remember { (context.applicationContext as TapelogApp).container }
     val scope = rememberCoroutineScope()
-    val profile by container.profileStore.profile.collectAsStateWithLifecycle(Profile())
-    val records by container.repository.records.collectAsStateWithLifecycle(emptyList())
+    val progressViewModel: ProgressViewModel = viewModel(factory = ProgressViewModelFactory(container))
+    val progress by progressViewModel.uiState.collectAsStateWithLifecycle()
+    val profile = progress.profile
+    val records = progress.records
 
     val sorted = records.sortedBy { it.record.timestamp }
     var idA by remember { mutableLongStateOf(sorted.firstOrNull()?.record?.id ?: -1L) }
