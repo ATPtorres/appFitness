@@ -320,8 +320,11 @@ fun RecordEditScreen(
                     text = "Guardar registro",
                     onClick = {
                         val anyData = listOf(
-                            weight.parseDouble(), neck.parseDouble(), waist.parseDouble(), hips.parseDouble(),
-                            chest.parseDouble(), arm.parseDouble(), thigh.parseDouble(), manualPgc.parseDouble(),
+                            weight.parseDouble(), height.parseDouble(), neck.parseDouble(), waist.parseDouble(), hips.parseDouble(),
+                            chest.parseDouble(), underbust.parseDouble(), arm.parseDouble(), forearm.parseDouble(),
+                            thigh.parseDouble(), calf.parseDouble(), manualPgc.parseDouble(),
+                            squat.manual.parseDouble(), squat.weight.parseDouble(), bench.manual.parseDouble(),
+                            bench.weight.parseDouble(), deadlift.manual.parseDouble(), deadlift.weight.parseDouble(),
                         ).any { it != null }
                         if (!anyData && existingPhotos.isEmpty() && pendingPhotos.isEmpty()) {
                             error = "Registra al menos un dato o una foto antes de guardar."
