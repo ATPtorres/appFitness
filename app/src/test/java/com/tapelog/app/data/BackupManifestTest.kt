@@ -36,7 +36,7 @@ class BackupManifestTest {
             exportedAt = 123456L,
             records = emptyList(),
             photos = emptyList(),
-            exercises = listOf(ExerciseDto(1L, "Press banca", "Pecho")),
+            exercises = listOf(ExerciseDto(1L, "Press banca", "Pecho", createdAt = 50L)),
             workoutSessions = listOf(WorkoutSessionDto(2L, 100L, 200L, "COMPLETED", "KG")),
             sessionExercises = listOf(WorkoutExerciseDto(3L, 2L, 1L, 0)),
             workoutSets = listOf(WorkoutSetDto(4L, 3L, 1, 60.0, 10, 8.0, 2.0, true, 150L)),
