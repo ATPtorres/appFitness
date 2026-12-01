@@ -9,14 +9,14 @@ import com.tapelog.app.domain.model.Sex
 object CalorieCalc {
 
     fun bmrMifflin(sex: Sex?, weightKg: Double, heightCm: Double, age: Int?): Double? {
-        if (sex == null || age == null || weightKg <= 0 || heightCm <= 0) return null
+        if (sex == null || age == null || age !in 13..100 || !weightKg.isFinite() || !heightCm.isFinite() || weightKg !in 20.0..500.0 || heightCm !in 100.0..250.0) return null
         return when (sex) {
             Sex.MALE -> 10.0 * weightKg + 6.25 * heightCm - 5.0 * age + 5.0
             Sex.FEMALE -> 10.0 * weightKg + 6.25 * heightCm - 5.0 * age - 161.0
         }
     }
 
-    fun tdee(bmr: Double, activity: ActivityLevel): Double = bmr * activity.factor
+    fun tdee(bmr: Double, activity: ActivityLevel): Double =\n        if (bmr.isFinite() && bmr > 0.0) bmr * activity.factor else 0.0
 
     data class Goals(
         val maintenance: Double,
@@ -33,7 +33,7 @@ object CalorieCalc {
      * @param goal "cut" | "maintain" | "bulk" — ajusta la proteína sugerida.
      */
     fun goals(tdee: Double, weightKg: Double, goal: String): Goals {
-        val (pMin, pMax) = when (goal) {
+        require(tdee.isFinite() && tdee > 0.0 && weightKg.isFinite() && weightKg > 0.0)\n        val (pMin, pMax) = when (goal) {
             "cut" -> 2.0 to 2.2
             "bulk" -> 1.8 to 2.0
             else -> 1.6 to 1.8
