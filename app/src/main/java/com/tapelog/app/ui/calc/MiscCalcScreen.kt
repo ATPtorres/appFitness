@@ -14,6 +14,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -48,6 +49,12 @@ fun MiscCalcScreen(onBack: () -> Unit) {
 
     var idA by remember { mutableLongStateOf(sorted.firstOrNull()?.record.id ?: -1L) }
     var idB by remember { mutableLongStateOf(sorted.lastOrNull()?.record.id ?: -1L) }
+    LaunchedEffect(records) {
+        val ids = sorted.map { it.record.id }.toSet()
+        if (idA !in ids) idA = sorted.firstOrNull()?.record?.id ?: -1L
+        if (idB !in ids) idB = sorted.lastOrNull()?.record?.id ?: -1L
+    }
+
     var metric by remember { mutableStateOf(Metric.PESO) }
     var metricMenu by remember { mutableStateOf(false) }
 
