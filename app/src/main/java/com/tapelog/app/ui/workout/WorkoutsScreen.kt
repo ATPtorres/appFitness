@@ -125,6 +125,7 @@ fun WorkoutsScreen(viewModel: WorkoutViewModel) {
                         item = item,
                         unit = state.activeSession!!.unit,
                         onAddSet = { viewModel.addSet(item.item.id) },
+                        onSaveNote = { viewModel.saveExerciseNote(item.item, it) },
                         onSaveSet = viewModel::saveSet,
                         onCompleteSet = viewModel::completeSet,
                     )
