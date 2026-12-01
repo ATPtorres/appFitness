@@ -215,7 +215,9 @@ class BackupManager(
                 "\"${r.note.replace("\"", "\"\"")}\"",
             ).joinToString(",")
         }
-        context.contentResolver.openOutputStream(uri)?.use { out ->
+        val output = context.contentResolver.openOutputStream(uri)
+            ?: error("No se pudo abrir el destino del CSV.")
+        output.use { out ->
             (listOf(header) + lines).joinToString("\n").byteInputStream().copyTo(out)
         }
     }
