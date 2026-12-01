@@ -77,10 +77,21 @@ fun PlatesTimerScreen(onBack: () -> Unit) {
                 SectionCard(title = "Calculadora de discos (por lado)") {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(selected = unit == WeightUnit.KG, onClick = {
-                            unit = WeightUnit.KG; bar = Format.num(profile.defaultBarWeightKg, 1); platesText = profile.platesKgCsv
+                            val convertedBar = (bar.parseDouble() ?: profile.defaultBarWeightKg.fromKg(unit)).toKg(unit)
+                            val convertedPlates = platesText.split(",").mapNotNull { it.trim().parseDouble() }
+                                .map { it.toKg(unit) }.joinToString(",") { Format.num(it, 2) }
+                            unit = WeightUnit.KG
+                            bar = Format.num(convertedBar, 1)
+                            platesText = convertedPlates
                         }, label = { Text("kg") })
                         FilterChip(selected = unit == WeightUnit.LB, onClick = {
-                            unit = WeightUnit.LB; bar = Format.num(profile.defaultBarWeightKg.fromKg(WeightUnit.LB), 1); platesText = profile.platesKgCsv.split(",").mapNotNull { it.trim().toDoubleOrNull() }.joinToString(",") { Format.num(it.fromKg(WeightUnit.LB), 2) }
+                            val convertedBar = (bar.parseDouble() ?: profile.defaultBarWeightKg.fromKg(unit))
+                                .toKg(unit).fromKg(WeightUnit.LB)
+                            val convertedPlates = platesText.split(",").mapNotNull { it.trim().parseDouble() }
+                                .map { it.toKg(unit).fromKg(WeightUnit.LB) }.joinToString(",") { Format.num(it, 2) }
+                            unit = WeightUnit.LB
+                            bar = Format.num(convertedBar, 1)
+                            platesText = convertedPlates
                         }, label = { Text("lb") })
                     }
                     Spacer(Modifier.height(10.dp))
