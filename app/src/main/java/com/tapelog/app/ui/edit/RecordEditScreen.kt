@@ -341,6 +341,14 @@ fun RecordEditScreen(
                             error = "Revisa los pesos y repeticiones de los ejercicios básicos."
                             return@PrimaryButton
                         }
+                        val numericTexts = listOf(
+                            weight, height, neck, waist, hips, chest, underbust, arm, forearm, thigh, calf,
+                            manualPgc, squat.manual, squat.weight, bench.manual, bench.weight, deadlift.manual, deadlift.weight,
+                        )
+                        if (numericTexts.any { it.isNotBlank() && it.parseDouble() == null }) {
+                            error = "Corrige los campos numéricos antes de guardar."
+                            return@PrimaryButton
+                        }
                         val enteredNumbers = listOf(
                             weight.parseDouble(), height.parseDouble(), neck.parseDouble(), waist.parseDouble(),
                             hips.parseDouble(), chest.parseDouble(), underbust.parseDouble(), arm.parseDouble(),
