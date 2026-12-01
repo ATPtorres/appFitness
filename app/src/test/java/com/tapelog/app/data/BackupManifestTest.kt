@@ -30,4 +30,26 @@ class BackupManifestTest {
         assertEquals(original.records, decoded.records)
         assertEquals(original.photos, decoded.photos)
     }
+    @Test
+    fun versionTwoBackupRoundTripsWorkoutData() {
+        val original = BackupDto(
+            exportedAt = 123456L,
+            records = emptyList(),
+            photos = emptyList(),
+            exercises = listOf(ExerciseDto(1L, "Press banca", "Pecho")),
+            workoutSessions = listOf(WorkoutSessionDto(2L, 100L, 200L, "COMPLETED", "KG")),
+            sessionExercises = listOf(WorkoutExerciseDto(3L, 2L, 1L, 0)),
+            workoutSets = listOf(WorkoutSetDto(4L, 3L, 1, 60.0, 10, 8.0, 2.0, true, 150L)),
+        )
+        val json = Json { ignoreUnknownKeys = true }
+        val encoded = json.encodeToString(BackupDto.serializer(), original)
+        val decoded = json.decodeFromString(BackupDto.serializer(), encoded)
+
+        assertEquals(2, decoded.version)
+        assertEquals(original.exercises, decoded.exercises)
+        assertEquals(original.workoutSessions, decoded.workoutSessions)
+        assertEquals(original.sessionExercises, decoded.sessionExercises)
+        assertEquals(original.workoutSets, decoded.workoutSets)
+    }
+
 }
