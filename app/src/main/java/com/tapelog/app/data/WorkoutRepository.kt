@@ -35,6 +35,12 @@ class WorkoutRepository(
 
     suspend fun activeSession(): WorkoutSessionEntity? = dao.activeSession()
 
+    suspend fun setSessionUnit(sessionId: Long, unit: String) {
+        val session = dao.getSession(sessionId) ?: error("No se encontró la sesión.")
+        require(session.status == WorkoutSessionEntity.STATUS_ACTIVE) { "La sesión ya está finalizada." }
+        dao.updateSession(session.copy(unit = if (unit == "LB") "LB" else "KG"))
+    }
+
     suspend fun addExercise(sessionId: Long, exerciseId: Long): Long {
         require(dao.getSession(sessionId)?.status == WorkoutSessionEntity.STATUS_ACTIVE) {
             "No hay un entrenamiento activo."
