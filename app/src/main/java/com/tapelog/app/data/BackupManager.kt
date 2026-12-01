@@ -149,8 +149,11 @@ class BackupManager(
         val dto = json.decodeFromString(BackupDto.serializer(), manifest.toByteArray().decodeToString())
         require(dto.version == 1) { "Versión de respaldo no compatible: ${dto.version}." }
         require(dto.records.size <= 2000) { "Demasiados registros." }
+        require(dto.photos.size <= 2000) { "Demasiadas fotografías." }
         val ids = dto.records.map { it.id }
         require(ids.all { it > 0L } && ids.toSet().size == ids.size) { "IDs de registros inválidos o duplicados." }
+        val photoKeys = dto.photos.map { "\${it.recordId}/\${it.fileName}" }
+        require(photoKeys.toSet().size == photoKeys.size) { "El manifiesto contiene fotografías duplicadas." }
         require(dto.photos.all { photo ->
             photo.recordId in ids &&
                 photo.fileName.isNotBlank() && photo.fileName != "." && photo.fileName != ".." &&
