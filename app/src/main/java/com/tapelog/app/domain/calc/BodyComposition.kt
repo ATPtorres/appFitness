@@ -19,6 +19,7 @@ object BodyComposition {
     /** FFMI normalizado a 1.80 m: ffmi + 6.1 * (1.80 - alturaM). */
     fun ffmiNormalized(ffmiRaw: Double, heightCm: Double): Double {
         val m = heightCm / 100.0
+        if (!m.isFinite() || m <= 0.0) return 0.0
         return ffmiRaw + 6.1 * (1.80 - m)
     }
 
