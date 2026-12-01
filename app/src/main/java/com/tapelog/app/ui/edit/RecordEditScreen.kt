@@ -116,7 +116,7 @@ fun RecordEditScreen(
         }
     }
 
-    LaunchedEffect(recordId) {
+    LaunchedEffect(recordId, profile.preferredUnit) {
         if (recordId > 0) {
             val rwp = container.repository.getWithPhotos(recordId) ?: return@LaunchedEffect
             val r = rwp.record
