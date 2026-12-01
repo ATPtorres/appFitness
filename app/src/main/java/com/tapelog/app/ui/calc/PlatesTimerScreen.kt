@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tapelog.app.TapelogApp
 import com.tapelog.app.core.Format
+import com.tapelog.app.core.fromKg
 import com.tapelog.app.core.TapeGreen
 import com.tapelog.app.core.TapeRed
 import com.tapelog.app.core.TapeText
@@ -55,6 +56,13 @@ fun PlatesTimerScreen(onBack: () -> Unit) {
     var bar by remember { mutableStateOf(if (unit == WeightUnit.KG) "20" else "45") }
     var platesText by remember { mutableStateOf(profile.platesKgCsv) }
 
+    LaunchedEffect(profile.preferredUnit, profile.platesKgCsv, profile.defaultBarWeightKg) {
+        unit = profile.preferredUnit
+        bar = Format.num(profile.defaultBarWeightKg.fromKg(profile.preferredUnit), 1)
+        platesText = profile.platesKgCsv.split(",").mapNotNull { it.trim().toDoubleOrNull() }
+            .joinToString(",") { Format.num(it.fromKg(profile.preferredUnit), 2) }
+    }
+
     val available = platesText.split(",").mapNotNull { it.trim().parseDouble() }
     val targetD = target.parseDouble()
     val barD = bar.parseDouble() ?: 0.0
@@ -69,10 +77,10 @@ fun PlatesTimerScreen(onBack: () -> Unit) {
                 SectionCard(title = "Calculadora de discos (por lado)") {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(selected = unit == WeightUnit.KG, onClick = {
-                            unit = WeightUnit.KG; bar = "20"; platesText = "25,20,15,10,5,2.5,1.25"
+                            unit = WeightUnit.KG; bar = Format.num(profile.defaultBarWeightKg, 1); platesText = profile.platesKgCsv
                         }, label = { Text("kg") })
                         FilterChip(selected = unit == WeightUnit.LB, onClick = {
-                            unit = WeightUnit.LB; bar = "45"; platesText = "45,35,25,10,5,2.5"
+                            unit = WeightUnit.LB; bar = Format.num(profile.defaultBarWeightKg.fromKg(WeightUnit.LB), 1); platesText = profile.platesKgCsv.split(",").mapNotNull { it.trim().toDoubleOrNull() }.joinToString(",") { Format.num(it.fromKg(WeightUnit.LB), 2) }
                         }, label = { Text("lb") })
                     }
                     Spacer(Modifier.height(10.dp))
@@ -86,7 +94,7 @@ fun PlatesTimerScreen(onBack: () -> Unit) {
                         RowButton(text = "Barra 45 lb", onClick = { bar = "45" })
                     }
                     Spacer(Modifier.height(10.dp))
-                    NumField("Discos disponibles (separados por comas)", platesText, { platesText = it }, modifier = Modifier.fillMaxWidth())
+                    NumField("Discos disponibles (separados por comas, en ${unit.label})", platesText, { platesText = it }, modifier = Modifier.fillMaxWidth())
                     Spacer(Modifier.height(10.dp))
                     if (plan != null) {
                         Text("Discos por lado: ${plan.platesPerSideText}", color = TapeText, style = tabularBody)
@@ -141,7 +149,7 @@ private fun RestTimerCard() {
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             NumField("Segundos personalizados", custom, { custom = it }, modifier = Modifier.weight(1f))
-            RowButton(text = "Fijar", onClick = { custom.toIntOrNull()?.let { s -> totalSec = s; remaining = s; running = false } })
+            RowButton(text = "Fijar", onClick = { custom.toIntOrNull()?.takeIf { it in 1..7200 }?.let { s -> totalSec = s; remaining = s; running = false } })
         }
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
