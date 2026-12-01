@@ -88,32 +88,94 @@ class BackupManager(
     }
 
     suspend fun importZip(uri: Uri) = withContext(Dispatchers.IO) {
-        var backup: BackupDto? = null
-        val imageBytes = mutableMapOf<String, ByteArray>()
-        context.contentResolver.openInputStream(uri)?.use { input ->
-            ZipInputStream(BufferedInputStream(input)).use { zip ->
-                var entry = zip.nextEntry
-                while (entry != null) {
-                    when {
-                        entry.name == "backup.json" ->
-                            backup = json.decodeFromString(BackupDto.serializer(), zip.readBytes().decodeToString())
-                        entry.name.startsWith("photos/") ->
-                            imageBytes[entry.name] = zip.readBytes()
+        val manifest = java.io.ByteArrayOutputStream()
+        val images = linkedMapOf<String, ByteArray>()
+        val names = mutableSetOf<String>()
+        var totalBytes = 0L
+        var count = 0
+        val input = context.contentResolver.openInputStream(uri)
+            ?: error("No se pudo abrir el archivo ZIP.")
+        input.use { stream ->
+            ZipInputStream(BufferedInputStream(stream)).use { zip ->
+                while (true) {
+                    val entry = zip.nextEntry ?: break
+                    if (!entry.isDirectory) {
+                        count++
+                        require(count <= 2000) { "El ZIP contiene demasiados archivos." }
+                        require(names.add(entry.name)) { "El ZIP contiene entradas duplicadas." }
+                        val isManifest = entry.name == "backup.json"
+                        val match = Regex("^photos/([0-9]+)/([A-Za-z0-9._-]+)$").matchEntire(entry.name)
+                        require(isManifest || match != null) { "Ruta no permitida en el ZIP." }
+                        val limit = if (isManifest) 8 * 1024 * 1024 else 20 * 1024 * 1024
+                        val data = java.io.ByteArrayOutputStream()
+                        val buffer = ByteArray(8192)
+                        var entryBytes = 0
+                        while (true) {
+                            val n = zip.read(buffer)
+                            if (n < 0) break
+                            entryBytes += n
+                            require(entryBytes <= limit) { "Una entrada supera el tamaño permitido." }
+                            data.write(buffer, 0, n)
+                        }
+                        totalBytes += entryBytes
+                        require(totalBytes <= 150L * 1024 * 1024) { "El respaldo es demasiado grande." }
+                        if (isManifest) {
+                            require(manifest.size() == 0) { "Manifiesto duplicado." }
+                            manifest.write(data.toByteArray())
+                        } else {
+                            images[entry.name] = data.toByteArray()
+                        }
                     }
-                    entry = zip.nextEntry
+                    zip.closeEntry()
                 }
             }
         }
-        val dto = backup ?: error("El archivo no contiene backup.json")
-        dao.clearPhotos()
-        dao.clearAll()
-        photoManager.deleteAll()
-        for (record in dto.records) dao.insert(record.toEntity())
-        for (photo in dto.photos) {
-            val bytes = imageBytes["photos/${photo.recordId}/${photo.fileName}"] ?: continue
-            val rel = photoManager.writeRestoredImage(photo.recordId, photo.fileName, bytes)
-            dao.insertPhoto(RecordPhotoEntity(recordId = photo.recordId, relativePath = rel, createdAt = photo.createdAt))
+        require(manifest.size() > 0) { "El archivo no contiene backup.json." }
+        val dto = json.decodeFromString(BackupDto.serializer(), manifest.toString(Charsets.UTF_8))
+        require(dto.version == 1) { "Versión de respaldo no compatible: ${dto.version}." }
+        require(dto.records.size <= 2000) { "Demasiados registros." }
+        val ids = dto.records.map { it.id }
+        require(ids.all { it > 0L } && ids.toSet().size == ids.size) { "IDs de registros inválidos o duplicados." }
+        require(dto.photos.all { photo ->
+            photo.recordId in ids &&
+                photo.fileName.isNotBlank() && photo.fileName != "." && photo.fileName != ".." &&
+                '/' !in photo.fileName && '\\\\' !in photo.fileName &&
+                photo.fileName.matches(Regex("^[A-Za-z0-9._-]+$"))
+        }) { "Referencias de fotografías inválidas." }
+        dto.records.forEach { record ->
+            val numbers = listOf(
+                record.weightKg, record.heightCm, record.neckCm, record.waistCm, record.hipsCm,
+                record.chestCm, record.underbustCm, record.armCm, record.forearmCm, record.thighCm,
+                record.calfCm, record.bodyFatPctManual, record.bodyFatPctComputed,
+                record.squat1rmKg, record.bench1rmKg, record.deadlift1rmKg,
+            )
+            require(numbers.filterNotNull().all { it.isFinite() && it >= 0.0 }) {
+                "El respaldo contiene valores numéricos inválidos."
+            }
+            require(listOf(record.bodyFatPctManual, record.bodyFatPctComputed)
+                .filterNotNull().all { it <= 100.0 }) { "Porcentaje de grasa fuera de rango." }
         }
+
+        val restored = mutableListOf<RecordPhotoEntity>()
+        val created = mutableListOf<String>()
+        try {
+            dto.photos.forEach { photo ->
+                val key = "photos/${photo.recordId}/${photo.fileName}"
+                val bytes = images[key] ?: return@forEach
+                val relative = photoManager.writeRestoredImage(photo.recordId, bytes)
+                created += relative
+                restored += RecordPhotoEntity(
+                    recordId = photo.recordId,
+                    relativePath = relative,
+                    createdAt = photo.createdAt,
+                )
+            }
+            dao.replaceAll(dto.records.map { it.toEntity() }, restored)
+        } catch (error: Throwable) {
+            created.forEach(photoManager::delete)
+            throw error
+        }
+        photoManager.deleteAllExcept(created)
     }
 
     /** Exportación plana de registros a CSV (sin fotos). */
