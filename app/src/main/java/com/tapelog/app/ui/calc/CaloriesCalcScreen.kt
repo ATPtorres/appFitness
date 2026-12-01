@@ -53,6 +53,13 @@ fun CaloriesCalcScreen(onBack: () -> Unit) {
     var goal by remember { mutableStateOf("maintain") }
     var activityMenuOpen by remember { mutableStateOf(false) }
 
+    androidx.compose.runtime.LaunchedEffect(profile.age, profile.sex, profile.heightCm, profile.activityLevel) {
+        if (age.isBlank()) age = profile.age?.toString() ?: ""
+        if (height.isBlank()) height = profile.heightCm?.let { Format.num(it, 0) } ?: ""
+        profile.sex?.let { sex = it }
+        activity = profile.activityLevel
+    }
+
     val bmr = CalorieCalc.bmrMifflin(sex, weight.parseDouble() ?: 0.0, height.parseDouble() ?: 0.0, age.toIntOrNull())
     val goals = if (bmr != null && weight.parseDouble() != null)
         CalorieCalc.goals(CalorieCalc.tdee(bmr, activity), weight.parseDouble()!!, goal) else null
