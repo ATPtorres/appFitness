@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tapelog.app.TapelogApp
 import com.tapelog.app.core.Format
+import com.tapelog.app.core.fromKg
 import com.tapelog.app.core.toKg
 import com.tapelog.app.core.TapeRed
 import com.tapelog.app.core.TapeText
@@ -76,7 +77,7 @@ fun SettingsScreen() {
         height = profile.heightCm?.let { Format.num(it, 0) } ?: ""
         activity = profile.activityLevel
         unit = profile.preferredUnit
-        bar = Format.num(profile.defaultBarWeightKg, 0)
+        bar = Format.num(profile.defaultBarWeightKg.fromKg(profile.preferredUnit), 1)
         plates = profile.platesKgCsv
         baseline = profile.compareBaseline
         stats = container.photoManager.photosStats()
@@ -129,8 +130,8 @@ fun SettingsScreen() {
                     Spacer(Modifier.height(6.dp))
                     Text("Unidad preferida de carga", color = TapeTextMuted, style = tabularBody)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(selected = unit == WeightUnit.KG, onClick = { unit = WeightUnit.KG }, label = { Text("kg") })
-                        FilterChip(selected = unit == WeightUnit.LB, onClick = { unit = WeightUnit.LB }, label = { Text("lb") })
+                        FilterChip(selected = unit == WeightUnit.KG, onClick = { bar = Format.num((bar.parseDouble() ?: 20.0).toKg(unit), 1); unit = WeightUnit.KG }, label = { Text("kg") })
+                        FilterChip(selected = unit == WeightUnit.LB, onClick = { bar = Format.num((bar.parseDouble() ?: 20.0).toKg(unit).fromKg(WeightUnit.LB), 1); unit = WeightUnit.LB }, label = { Text("lb") })
                     }
                     Spacer(Modifier.height(10.dp))
                     NumField("Peso de barra por defecto", bar, { bar = it }, unit = unit.label)
