@@ -12,7 +12,7 @@ object NavyBodyFat {
     /** Hombre: cintura y cuello (altura en cm). */
     fun male(waistCm: Double, neckCm: Double, heightCm: Double): Double? {
         val diff = waistCm - neckCm
-        if (diff <= 0 || heightCm <= 0) return null
+        if (!diff.isFinite() || !heightCm.isFinite() || diff <= 0 || heightCm !in 100.0..250.0) return null
         val denom = 1.0324 - 0.19077 * log10(diff) + 0.15456 * log10(heightCm)
         if (denom <= 0) return null
         return 495.0 / denom - 450.0
