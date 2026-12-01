@@ -16,6 +16,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -66,6 +67,11 @@ fun CompareScreen(onBack: () -> Unit, onOpenPhoto: (Long) -> Unit) {
     val sorted = records.sortedBy { it.record.timestamp }
     var idA by remember { mutableLongStateOf(sorted.firstOrNull()?.record?.id ?: -1L) }
     var idB by remember { mutableLongStateOf(sorted.lastOrNull()?.record?.id ?: -1L) }
+    LaunchedEffect(records) {
+        val ids = records.map { it.record.id }.toSet()
+        if (idA !in ids) idA = sorted.firstOrNull()?.record?.id ?: -1L
+        if (idB !in ids) idB = sorted.lastOrNull()?.record?.id ?: -1L
+    }
     val a = records.firstOrNull { it.record.id == idA }
     val b = records.firstOrNull { it.record.id == idB }
 
