@@ -13,6 +13,18 @@ interface WorkoutDao {
     @Query("SELECT * FROM workout_exercises WHERE isArchived = 0 ORDER BY name COLLATE NOCASE")
     fun observeExercises(): Flow<List<ExerciseEntity>>
 
+    @Query("SELECT * FROM workout_exercises ORDER BY id")
+    suspend fun allExercises(): List<ExerciseEntity>
+
+    @Query("SELECT * FROM workout_sessions ORDER BY startedAt")
+    suspend fun allSessions(): List<WorkoutSessionEntity>
+
+    @Query("SELECT * FROM session_exercises ORDER BY id")
+    suspend fun allSessionExercises(): List<WorkoutExerciseEntity>
+
+    @Query("SELECT * FROM workout_sets ORDER BY id")
+    suspend fun allSets(): List<WorkoutSetEntity>
+
     @Query("SELECT * FROM workout_exercises WHERE id = :id")
     suspend fun getExercise(id: Long): ExerciseEntity?
 
