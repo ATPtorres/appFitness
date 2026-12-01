@@ -15,7 +15,7 @@ class AppContainer(context: Application) {
     val profileStore = ProfileStore(context)
     val repository = RecordRepository(db.recordDao(), photoManager)
     val workoutRepository = WorkoutRepository(db.workoutDao(), db)
-    val backupManager = BackupManager(db.recordDao(), photoManager, context)
+    val backupManager = BackupManager(db.recordDao(), photoManager, workoutRepository, context)
 }
 
 class TapelogApp : Application() {
