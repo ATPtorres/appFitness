@@ -192,6 +192,15 @@ private fun WorkoutExerciseCard(
         } else {
             Text("Sin registros anteriores", color = TapeTextMuted)
         }
+        var exerciseNote by remember(item.item.id, item.item.notes) { mutableStateOf(item.item.notes) }
+        OutlinedTextField(
+            value = exerciseNote,
+            onValueChange = { exerciseNote = it },
+            label = { Text("Nota de este ejercicio") },
+            modifier = Modifier.fillMaxWidth(),
+            minLines = 2,
+        )
+        TextButton(onClick = { onSaveNote(exerciseNote) }) { Text("Guardar nota") }
         item.sets.forEach { set ->
             WorkoutSetEditor(
                 set = set,
