@@ -85,21 +85,26 @@ fun SettingsScreen() {
 
     val exportZip = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
         if (uri != null) scope.launch {
-            container.backupManager.exportZip(uri)
-            Toast.makeText(context, "Respaldo ZIP exportado", Toast.LENGTH_LONG).show()
+            runCatching { container.backupManager.exportZip(uri) }
+                .onSuccess { Toast.makeText(context, "Respaldo ZIP exportado", Toast.LENGTH_LONG).show() }
+                .onFailure { Toast.makeText(context, "No se pudo exportar: ${it.message}", Toast.LENGTH_LONG).show() }
         }
     }
     val importZip = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) scope.launch {
             runCatching { container.backupManager.importZip(uri) }
-                .onSuccess { Toast.makeText(context, "Respaldo restaurado", Toast.LENGTH_LONG).show() }
+                .onSuccess {
+                    stats = container.photoManager.photosStats()
+                    Toast.makeText(context, "Respaldo restaurado", Toast.LENGTH_LONG).show()
+                }
                 .onFailure { Toast.makeText(context, "Error al restaurar: ${it.message}", Toast.LENGTH_LONG).show() }
         }
     }
     val exportCsv = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
         if (uri != null) scope.launch {
-            container.backupManager.exportCsv(uri)
-            Toast.makeText(context, "CSV exportado", Toast.LENGTH_LONG).show()
+            runCatching { container.backupManager.exportCsv(uri) }
+                .onSuccess { Toast.makeText(context, "CSV exportado", Toast.LENGTH_LONG).show() }
+                .onFailure { Toast.makeText(context, "No se pudo exportar CSV: ${it.message}", Toast.LENGTH_LONG).show() }
         }
     }
 
