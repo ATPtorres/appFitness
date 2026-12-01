@@ -18,8 +18,8 @@ object Deltas {
 
     fun measures(prev: MeasurementRecordEntity?, curr: MeasurementRecordEntity): List<DeltaRow> = listOf(
         DeltaRow("Peso", prev?.weightKg, curr.weightKg, "kg"),
-        DeltaRow("Grasa % (Marina)", prev?.bodyFatPctComputed ?: prev?.bodyFatPctManual,
-            curr.bodyFatPctComputed ?: curr.bodyFatPctManual, "%"),
+        DeltaRow("Grasa % (Marina)", prev?.effectivePgc,
+            curr.effectivePgc, "%"),
         DeltaRow("Cuello", prev?.neckCm, curr.neckCm, "cm"),
         DeltaRow("Cintura", prev?.waistCm, curr.waistCm, "cm"),
         DeltaRow("Cadera", prev?.hipsCm, curr.hipsCm, "cm"),
