@@ -156,7 +156,8 @@ fun RecordEditScreen(
     }
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) {
-            val (uri, file) = prepareCamera()
+            val file = container.photoManager.captureTempFile()
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
             captureFile = file
             takePictureLauncher.launch(uri)
         }
@@ -167,12 +168,6 @@ fun RecordEditScreen(
         }
     }
 
-    fun prepareCamera(): Pair<Uri, File> {
-        val file = container.photoManager.captureTempFile()
-        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-        return uri to file
-    }
-
     fun launchCamera() {
         val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
             android.content.pm.PackageManager.PERMISSION_GRANTED
@@ -180,7 +175,8 @@ fun RecordEditScreen(
             permissionLauncher.launch(Manifest.permission.CAMERA)
             return
         }
-        val (uri, file) = prepareCamera()
+        val file = container.photoManager.captureTempFile()
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
         captureFile = file
         takePictureLauncher.launch(uri)
     }
