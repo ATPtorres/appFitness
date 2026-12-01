@@ -73,6 +73,11 @@ class WorkoutViewModel(
         refresh()
     }
 
+    fun saveExerciseNote(item: WorkoutExerciseEntity, note: String) = launchAction {
+        repository.saveExerciseNote(item, note)
+        refresh()
+    }
+
     fun addSet(workoutExerciseId: Long) = launchAction {
         repository.addSet(workoutExerciseId)
         refresh()
