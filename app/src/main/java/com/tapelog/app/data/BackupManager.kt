@@ -196,6 +196,32 @@ class BackupManager(
         require(dto.photos.all { photo ->
             images.containsKey("photos/${photo.recordId}/${photo.fileName}")
         }) { "Faltan imágenes declaradas en el respaldo." }
+        if (dto.version >= 2) {
+            val exerciseIds = dto.exercises.map { it.id }
+            val sessionIds = dto.workoutSessions.map { it.id }
+            val sessionExerciseIds = dto.sessionExercises.map { it.id }
+            val setIds = dto.workoutSets.map { it.id }
+            require(exerciseIds.all { it > 0 } && exerciseIds.toSet().size == exerciseIds.size) { "IDs de ejercicios inválidos o duplicados." }
+            require(sessionIds.all { it > 0 } && sessionIds.toSet().size == sessionIds.size) { "IDs de sesiones inválidos o duplicados." }
+            require(sessionExerciseIds.all { it > 0 } && sessionExerciseIds.toSet().size == sessionExerciseIds.size) { "IDs de ejercicios de sesión inválidos o duplicados." }
+            require(setIds.all { it > 0 } && setIds.toSet().size == setIds.size) { "IDs de series inválidos o duplicados." }
+            require(dto.exercises.all { it.name.isNotBlank() && it.name.length <= 80 }) { "Nombres de ejercicios inválidos." }
+            require(dto.workoutSessions.all {
+                it.startedAt > 0 && (it.endedAt == null || it.endedAt >= it.startedAt) &&
+                    it.status in setOf("ACTIVE", "COMPLETED") && it.unit in setOf("KG", "LB")
+            }) { "El respaldo contiene sesiones inválidas." }
+            require(dto.sessionExercises.all {
+                it.sessionId in sessionIds && it.exerciseId in exerciseIds && it.orderIndex >= 0
+            }) { "El respaldo contiene relaciones de ejercicios inválidas." }
+            require(dto.workoutSets.all {
+                it.workoutExerciseId in sessionExerciseIds && it.setNumber > 0 &&
+                    (it.weightKg == null || (it.weightKg.isFinite() && it.weightKg >= 0.0)) &&
+                    (it.repetitions == null || it.repetitions >= 0) &&
+                    (it.rpe == null || it.rpe in 0.0..10.0) &&
+                    (it.rir == null || it.rir in 0.0..10.0)
+            }) { "El respaldo contiene series inválidas." }
+        }
+
         dto.records.forEach { record ->
             val numbers = listOf(
                 record.weightKg, record.heightCm, record.neckCm, record.waistCm, record.hipsCm,
@@ -225,6 +251,23 @@ class BackupManager(
                 )
             }
             dao.replaceAll(dto.records.map { it.toEntity() }, restored)
+            if (dto.version >= 2) {
+                workoutRepository.restoreWorkoutData(
+                    exercises = dto.exercises.map {
+                        ExerciseEntity(it.id, it.name, it.primaryMuscle, it.notes, it.isArchived, it.createdAt)
+                    },
+                    sessions = dto.workoutSessions.map {
+                        WorkoutSessionEntity(it.id, it.startedAt, it.endedAt, it.status, it.unit, it.notes)
+                    },
+                    sessionExercises = dto.sessionExercises.map {
+                        WorkoutExerciseEntity(it.id, it.sessionId, it.exerciseId, it.orderIndex, it.notes)
+                    },
+                    sets = dto.workoutSets.map {
+                        WorkoutSetEntity(it.id, it.workoutExerciseId, it.setNumber, it.weightKg,
+                            it.repetitions, it.rpe, it.rir, it.isCompleted, it.completedAt)
+                    },
+                )
+            }
         } catch (error: Throwable) {
             created.forEach(photoManager::delete)
             throw error
