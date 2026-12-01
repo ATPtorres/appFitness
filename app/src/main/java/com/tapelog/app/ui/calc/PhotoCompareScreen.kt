@@ -43,8 +43,8 @@ fun PhotoCompareScreen(onBack: () -> Unit, onOpenPhoto: (Long) -> Unit) {
     val records by container.repository.records.collectAsStateWithLifecycle(emptyList())
     val sorted = records.sortedBy { it.record.timestamp }
 
-    var idA by remember { mutableLongStateOf(sorted.firstOrNull()?.record.id ?: -1L) }
-    var idB by remember { mutableLongStateOf(sorted.lastOrNull()?.record.id ?: -1L) }
+    var idA by remember { mutableLongStateOf(sorted.firstOrNull()?.record?.id ?: -1L) }
+    var idB by remember { mutableLongStateOf(sorted.lastOrNull()?.record?.id ?: -1L) }
     var idxA by remember { mutableIntStateOf(0) }
     var idxB by remember { mutableIntStateOf(0) }
 
