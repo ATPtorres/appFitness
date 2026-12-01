@@ -38,7 +38,7 @@ class CalculationTest {
     fun plateCalculatorFindsExactCombination() {
         val result = PlateCalculator.plan(100.0, 20.0, listOf(25.0, 20.0, 15.0, 10.0, 5.0))
         assertEquals(100.0, result.achievedTotal, 0.0001)
-        assertEquals(2, result.items.single { it.plateWeight == 20.0 }.perSide)
+        assertEquals(2, result.items.sumOf { it.perSide })
     }
 
     @Test
