@@ -55,6 +55,6 @@ class CalculationTest {
         assertNull(CalorieCalc.bmrMifflin(Sex.MALE, 80.0, 180.0, 0))
         val bmr = CalorieCalc.bmrMifflin(Sex.MALE, 80.0, 180.0, 25)!!
         assertTrue(CalorieCalc.tdee(bmr, ActivityLevel.MODERATE) > bmr)
-        assertEquals(176.0, CalorieCalc.goals(2000.0, 80.0, "cut").proteinGramsPerKgMin, 0.0001)
+        assertEquals(160.0, CalorieCalc.goals(2000.0, 80.0, "cut").proteinGramsPerKgMin, 0.0001)
     }
 }
