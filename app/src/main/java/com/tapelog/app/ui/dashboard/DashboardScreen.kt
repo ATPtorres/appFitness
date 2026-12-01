@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.tapelog.app.TapelogApp
 import com.tapelog.app.core.Format
 import com.tapelog.app.core.TapeText
@@ -48,6 +49,8 @@ import com.tapelog.app.ui.common.RowButton
 import com.tapelog.app.ui.common.SectionCard
 import com.tapelog.app.ui.common.StatBlock
 import com.tapelog.app.ui.nav.Routes
+import com.tapelog.app.ui.progress.ProgressViewModel
+import com.tapelog.app.ui.progress.ProgressViewModelFactory
 
 @Composable
 fun DashboardScreen(
@@ -60,8 +63,10 @@ fun DashboardScreen(
 ) {
     val context = LocalContext.current
     val container = remember { (context.applicationContext as TapelogApp).container }
-    val records by container.repository.records.collectAsStateWithLifecycle(emptyList())
-    val profile by container.profileStore.profile.collectAsStateWithLifecycle(Profile())
+    val progressViewModel: ProgressViewModel = viewModel(factory = ProgressViewModelFactory(container))
+    val progress by progressViewModel.uiState.collectAsStateWithLifecycle()
+    val records = progress.records
+    val profile = progress.profile
 
     val sortedDesc = records.sortedByDescending { it.record.timestamp }
     val latest = sortedDesc.firstOrNull()
