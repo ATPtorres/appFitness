@@ -174,6 +174,7 @@ private fun WorkoutExerciseCard(
     item: WorkoutExerciseUiItem,
     unit: String,
     onAddSet: () -> Unit,
+    onSaveNote: (String) -> Unit,
     onSaveSet: (WorkoutSetEntity, Double?, String) -> Unit,
     onCompleteSet: (WorkoutSetEntity, Double?, String) -> Unit,
 ) {
