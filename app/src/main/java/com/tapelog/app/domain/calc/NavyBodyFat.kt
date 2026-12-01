@@ -23,8 +23,8 @@ object NavyBodyFat {
         val diff = waistCm + hipsCm - neckCm
         if (!diff.isFinite() || !heightCm.isFinite() || diff <= 0 || heightCm !in 100.0..250.0) return null
         val denom = 1.29579 - 0.35004 * log10(diff) + 0.22100 * log10(heightCm)
-        if (denom <= 0) return null
-        return 495.0 / denom - 450.0
+        if (denom <= 0 || !denom.isFinite()) return null
+        return (495.0 / denom - 450.0).takeIf { it.isFinite() && it in 0.0..100.0 }
     }
 
     /** Rama polimórfica según sexo; devuelve null si faltan datos del sexo. */
