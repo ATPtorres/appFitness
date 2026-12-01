@@ -67,21 +67,20 @@ class BackupManager(
     suspend fun exportZip(uri: Uri) = withContext(Dispatchers.IO) {
         val records = dao.allRecordsAsc()
         val photos = records.flatMap { dao.photosFor(it.id) }
-        val photoBytes = photos.map { photo ->
-            photo to (photoManager.readBytes(photo.relativePath)
-                ?: error("No se encontró una fotografía registrada. El respaldo no se generó."))
+        require(photos.size <= 2000) { "Hay demasiadas fotografías para un único respaldo." }
+        val photoFiles = photos.map { photo ->
+            val file = photoManager.resolve(photo.relativePath)
+            require(file.isFile) { "No se encontró una fotografía registrada. El respaldo no se generó." }
+            require(file.length() <= 10L * 1024 * 1024) { "Una fotografía supera el tamaño máximo permitido." }
+            photo to file
         }
-        require(photoBytes.size <= 2000) { "Hay demasiadas fotografías para un único respaldo." }
-        require(photoBytes.all { it.second.size <= 20 * 1024 * 1024 }) {
-            "Una fotografía supera el tamaño máximo permitido."
-        }
-        require(photoBytes.sumOf { it.second.size.toLong() } <= 150L * 1024 * 1024) {
+        require(photoFiles.sumOf { it.second.length() } <= 60L * 1024 * 1024) {
             "Las fotografías superan el tamaño máximo del respaldo."
         }
         val backup = BackupDto(
             exportedAt = System.currentTimeMillis(),
             records = records.map { it.toDto() },
-            photos = photoBytes.map { (photo, _) ->
+            photos = photoFiles.map { (photo, _) ->
                 PhotoDto(photo.recordId, photo.relativePath.substringAfterLast('/'), photo.createdAt)
             },
         )
@@ -94,9 +93,9 @@ class BackupManager(
                 require(manifest.size <= 8 * 1024 * 1024) { "Los datos superan el tamaño permitido para el respaldo." }
                 zip.write(manifest)
                 zip.closeEntry()
-                photoBytes.forEach { (photo, bytes) ->
+                photoFiles.forEach { (photo, file) ->
                     zip.putNextEntry(ZipEntry("photos/${photo.recordId}/${photo.relativePath.substringAfterLast('/')}"))
-                    zip.write(bytes)
+                    file.inputStream().use { it.copyTo(zip) }
                     zip.closeEntry()
                 }
             }
@@ -122,7 +121,7 @@ class BackupManager(
                         val isManifest = entry.name == "backup.json"
                         val match = Regex("^photos/([0-9]+)/([A-Za-z0-9._-]+)$").matchEntire(entry.name)
                         require(isManifest || match != null) { "Ruta no permitida en el ZIP." }
-                        val limit = if (isManifest) 8 * 1024 * 1024 else 20 * 1024 * 1024
+                        val limit = if (isManifest) 8 * 1024 * 1024 else 10 * 1024 * 1024
                         val data = java.io.ByteArrayOutputStream()
                         val buffer = ByteArray(8192)
                         var entryBytes = 0
@@ -134,7 +133,7 @@ class BackupManager(
                             data.write(buffer, 0, n)
                         }
                         totalBytes += entryBytes
-                        require(totalBytes <= 150L * 1024 * 1024) { "El respaldo es demasiado grande." }
+                        require(totalBytes <= 60L * 1024 * 1024) { "El respaldo es demasiado grande." }
                         if (isManifest) {
                             require(manifest.size() == 0) { "Manifiesto duplicado." }
                             manifest.write(data.toByteArray())
@@ -147,7 +146,7 @@ class BackupManager(
             }
         }
         require(manifest.size() > 0) { "El archivo no contiene backup.json." }
-        val dto = json.decodeFromString(BackupDto.serializer(), manifest.toString(Charsets.UTF_8))
+        val dto = json.decodeFromString(BackupDto.serializer(), manifest.toByteArray().decodeToString())
         require(dto.version == 1) { "Versión de respaldo no compatible: ${dto.version}." }
         require(dto.records.size <= 2000) { "Demasiados registros." }
         val ids = dto.records.map { it.id }
