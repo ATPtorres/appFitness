@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <files-path name="photos" path="photos/" />
+    <files-path name="pending" path="pending/" />
+    <files-path name="reports" path="reports/" />
+    <cache-path name="cache" path="." />
+</paths>

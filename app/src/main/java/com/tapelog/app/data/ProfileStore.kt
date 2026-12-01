@@ -1,0 +1,63 @@
+package com.tapelog.app.data
+
+import android.content.Context
+import androidx.datastore.preferences.core.doublePreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import com.tapelog.app.domain.model.ActivityLevel
+import com.tapelog.app.domain.model.CompareBaseline
+import com.tapelog.app.domain.model.Profile
+import com.tapelog.app.domain.model.Sex
+import com.tapelog.app.domain.model.WeightUnit
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+
+private val Context.profileDataStore by preferencesDataStore(name = "tapelog_profile")
+
+class ProfileStore(private val context: Context) {
+
+    private object Keys {
+        val AGE = intPreferencesKey("age")
+        val SEX = stringPreferencesKey("sex")
+        val HEIGHT = doublePreferencesKey("height_cm")
+        val ACTIVITY = stringPreferencesKey("activity")
+        val UNIT = stringPreferencesKey("unit")
+        val BAR = doublePreferencesKey("bar_kg")
+        val PLATES = stringPreferencesKey("plates_csv")
+        val BASELINE = stringPreferencesKey("baseline")
+    }
+
+    val profile: Flow<Profile> = context.profileDataStore.data.map { p ->
+        Profile(
+            age = p[Keys.AGE],
+            sex = p[Keys.SEX]?.let { runCatching { Sex.valueOf(it) }.getOrNull() },
+            heightCm = p[Keys.HEIGHT],
+            activityLevel = p[Keys.ACTIVITY]
+                ?.let { runCatching { ActivityLevel.valueOf(it) }.getOrNull() } ?: ActivityLevel.MODERATE,
+            preferredUnit = p[Keys.UNIT]
+                ?.let { runCatching { WeightUnit.valueOf(it) }.getOrNull() } ?: WeightUnit.KG,
+            defaultBarWeightKg = p[Keys.BAR] ?: 20.0,
+            platesKgCsv = p[Keys.PLATES] ?: "25,20,15,10,5,2.5,1.25",
+            compareBaseline = p[Keys.BASELINE]
+                ?.let { runCatching { CompareBaseline.valueOf(it) }.getOrNull() } ?: CompareBaseline.LAST,
+        )
+    }
+
+    suspend fun update(transform: (Profile) -> Profile) {
+        val current = profile.first()
+        val next = transform(current)
+        context.profileDataStore.edit { p ->
+            next.age?.let { p[Keys.AGE] = it } ?: p.remove(Keys.AGE)
+            next.sex?.let { p[Keys.SEX] = it.name } ?: p.remove(Keys.SEX)
+            next.heightCm?.let { p[Keys.HEIGHT] = it } ?: p.remove(Keys.HEIGHT)
+            p[Keys.ACTIVITY] = next.activityLevel.name
+            p[Keys.UNIT] = next.preferredUnit.name
+            p[Keys.BAR] = next.defaultBarWeightKg
+            p[Keys.PLATES] = next.platesKgCsv
+            p[Keys.BASELINE] = next.compareBaseline.name
+        }
+    }
+}

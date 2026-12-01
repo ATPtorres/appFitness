@@ -1,0 +1,149 @@
+package com.tapelog.app.ui.nav
+
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Modifier
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import com.tapelog.app.core.TapeBg
+import com.tapelog.app.core.TapeSurface
+import com.tapelog.app.ui.calc.CaloriesCalcScreen
+import com.tapelog.app.ui.calc.FfmiCalcScreen
+import com.tapelog.app.ui.calc.MiscCalcScreen
+import com.tapelog.app.ui.calc.OneRmCalcScreen
+import com.tapelog.app.ui.calc.PhotoCompareScreen
+import com.tapelog.app.ui.calc.PlatesTimerScreen
+import com.tapelog.app.ui.dashboard.DashboardScreen
+import com.tapelog.app.ui.detail.CompareScreen
+import com.tapelog.app.ui.detail.DetailScreen
+import com.tapelog.app.ui.edit.RecordEditScreen
+import com.tapelog.app.ui.gallery.PhotoViewerScreen
+import com.tapelog.app.ui.history.HistoryScreen
+import com.tapelog.app.ui.settings.SettingsScreen
+
+private data class TabItem(val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector, val route: String)
+
+@Composable
+fun AppNavHost() {
+    val navController = rememberNavController()
+    val tabs = listOf(
+        TabItem("Inicio", Icons.Default.Home, Routes.DASHBOARD),
+        TabItem("Historial", Icons.Default.List, Routes.HISTORY),
+        TabItem("Herramientas", Icons.Default.Build, Routes.CALC_MENU),
+        TabItem("Ajustes", Icons.Default.Settings, Routes.SETTINGS),
+    )
+    val backStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = backStackEntry?.destination?.route
+
+    Scaffold(
+        containerColor = TapeBg,
+        bottomBar = {
+            NavigationBar(containerColor = TapeSurface) {
+                tabs.forEach { tab ->
+                    NavigationBarItem(
+                        selected = currentRoute == tab.route,
+                        onClick = {
+                            navController.navigate(tab.route) {
+                                popUpTo(Routes.DASHBOARD) { saveState = true }
+                                launchSingleTop = true
+                                restoreState = true
+                            }
+                        },
+                        icon = { Icon(tab.icon, contentDescription = tab.label) },
+                        label = { Text(tab.label) },
+                    )
+                }
+            }
+        },
+    ) { padding ->
+        NavHost(
+            navController = navController,
+            startDestination = Routes.DASHBOARD,
+            modifier = Modifier.padding(padding),
+        ) {
+            composable(Routes.DASHBOARD) {
+                DashboardScreen(
+                    onNewRecord = { navController.navigate(Routes.edit(0)) },
+                    onOpenHistory = { navController.navigate(Routes.HISTORY) },
+                    onOpenCompare = { navController.navigate(Routes.COMPARE) },
+                    onOpenCalc = { navController.navigate(it) },
+                    onOpenDetail = { navController.navigate(Routes.detail(it)) },
+                    onOpenPhoto = { navController.navigate(Routes.viewer(it)) },
+                )
+            }
+            composable(Routes.HISTORY) {
+                HistoryScreen(
+                    onOpenDetail = { navController.navigate(Routes.detail(it)) },
+                    onOpenPhoto = { navController.navigate(Routes.viewer(it)) },
+                )
+            }
+            composable(Routes.CALC_MENU) {
+                CalcMenuScreen(onOpen = { navController.navigate(it) })
+            }
+            composable(Routes.SETTINGS) { SettingsScreen() }
+            composable(Routes.COMPARE) {
+                CompareScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenPhoto = { navController.navigate(Routes.viewer(it)) },
+                )
+            }
+            composable(
+                route = "edit/{recordId}",
+                arguments = listOf(navArgument("recordId") { type = NavType.LongType; defaultValue = 0L }),
+            ) { entry ->
+                RecordEditScreen(
+                    recordId = entry.arguments?.getLong("recordId") ?: 0L,
+                    onSaved = { navController.popBackStack() },
+                    onBack = { navController.popBackStack() },
+                )
+            }
+            composable(
+                route = "detail/{recordId}",
+                arguments = listOf(navArgument("recordId") { type = NavType.LongType }),
+            ) { entry ->
+                DetailScreen(
+                    recordId = entry.arguments?.getLong("recordId") ?: 0L,
+                    onBack = { navController.popBackStack() },
+                    onEdit = { navController.navigate(Routes.edit(it)) },
+                    onCompare = { navController.navigate(Routes.COMPARE) },
+                    onOpenPhoto = { navController.navigate(Routes.viewer(it)) },
+                )
+            }
+            composable(
+                route = "viewer/{photoId}",
+                arguments = listOf(navArgument("photoId") { type = NavType.LongType }),
+            ) { entry ->
+                PhotoViewerScreen(
+                    photoId = entry.arguments?.getLong("photoId") ?: 0L,
+                    onBack = { navController.popBackStack() },
+                )
+            }
+            composable(Routes.CALC_FFMI) { FfmiCalcScreen { navController.popBackStack() } }
+            composable(Routes.CALC_CALORIES) { CaloriesCalcScreen { navController.popBackStack() } }
+            composable(Routes.CALC_ONERM) { OneRmCalcScreen { navController.popBackStack() } }
+            composable(Routes.CALC_PLATES) { PlatesTimerScreen { navController.popBackStack() } }
+            composable(Routes.CALC_PHOTOS) {
+                PhotoCompareScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenPhoto = { navController.navigate(Routes.viewer(it)) },
+                )
+            }
+            composable(Routes.CALC_MISC) { MiscCalcScreen { navController.popBackStack() } }
+        }
+    }
+}

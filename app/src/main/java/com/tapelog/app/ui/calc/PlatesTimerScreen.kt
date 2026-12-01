@@ -1,0 +1,156 @@
+package com.tapelog.app.ui.calc
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tapelog.app.TapelogApp
+import com.tapelog.app.core.Format
+import com.tapelog.app.core.TapeGreen
+import com.tapelog.app.core.TapeRed
+import com.tapelog.app.core.TapeText
+import com.tapelog.app.core.TapeTextMuted
+import com.tapelog.app.core.TapeYellow
+import com.tapelog.app.core.tabularBody
+import com.tapelog.app.domain.calc.PlateCalculator
+import com.tapelog.app.domain.model.Profile
+import com.tapelog.app.domain.model.WeightUnit
+import com.tapelog.app.ui.common.NumField
+import com.tapelog.app.ui.common.RowButton
+import com.tapelog.app.ui.common.ScreenScaffold
+import com.tapelog.app.ui.common.SectionCard
+import com.tapelog.app.ui.common.parseDouble
+import kotlinx.coroutines.delay
+
+@Composable
+fun PlatesTimerScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
+    val container = remember { (context.applicationContext as TapelogApp).container }
+    val profile by container.profileStore.profile.collectAsStateWithLifecycle(Profile())
+
+    var unit by remember { mutableStateOf(profile.preferredUnit) }
+    var target by remember { mutableStateOf("") }
+    var bar by remember { mutableStateOf(if (unit == WeightUnit.KG) "20" else "45") }
+    var platesText by remember { mutableStateOf(profile.platesKgCsv) }
+
+    val available = platesText.split(",").mapNotNull { it.trim().parseDouble() }
+    val targetD = target.parseDouble()
+    val barD = bar.parseDouble() ?: 0.0
+    val plan = if (targetD != null && targetD > barD) PlateCalculator.plan(targetD, barD, available) else null
+
+    ScreenScaffold(title = "Discos en barra y descanso", onBack = onBack) { padding ->
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(padding).padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            item {
+                SectionCard(title = "Calculadora de discos (por lado)") {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(selected = unit == WeightUnit.KG, onClick = {
+                            unit = WeightUnit.KG; bar = "20"; platesText = "25,20,15,10,5,2.5,1.25"
+                        }, label = { Text("kg") })
+                        FilterChip(selected = unit == WeightUnit.LB, onClick = {
+                            unit = WeightUnit.LB; bar = "45"; platesText = "45,35,25,10,5,2.5"
+                        }, label = { Text("lb") })
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        NumField("Peso total objetivo", target, { target = it }, unit = unit.label, modifier = Modifier.weight(1f))
+                        NumField("Peso de la barra", bar, { bar = it }, unit = unit.label, modifier = Modifier.weight(1f))
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        RowButton(text = "Barra 20 kg", onClick = { bar = "20" })
+                        RowButton(text = "Barra 45 lb", onClick = { bar = "45" })
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    NumField("Discos disponibles (separados por comas)", platesText, { platesText = it }, modifier = Modifier.fillMaxWidth())
+                    Spacer(Modifier.height(10.dp))
+                    if (plan != null) {
+                        Text("Discos por lado: ${plan.platesPerSideText}", color = TapeText, style = tabularBody)
+                        Text("Peso real en barra: ${Format.num(plan.achievedTotal)} ${unit.label}", color = TapeYellow, style = tabularBody)
+                        Text(
+                            "Diferencia vs objetivo: ${Format.signed(plan.deltaKg, 1, unit.label)}",
+                            color = if (plan.deltaKg > 0.0001) TapeGreen else TapeRed,
+                            style = tabularBody,
+                        )
+                    } else {
+                        Text("Ingresa un objetivo mayor que la barra y discos válidos.", color = TapeTextMuted, style = tabularBody)
+                    }
+                }
+            }
+            item { RestTimerCard() }
+            item { Spacer(Modifier.height(16.dp)) }
+        }
+    }
+}
+
+@Composable
+private fun RestTimerCard() {
+    var totalSec by remember { mutableIntStateOf(90) }
+    var remaining by remember { mutableIntStateOf(90) }
+    var running by remember { mutableStateOf(false) }
+    var custom by remember { mutableStateOf("") }
+
+    LaunchedEffect(running) {
+        while (running && remaining > 0) {
+            delay(1000)
+            remaining -= 1
+        }
+        if (remaining == 0) running = false
+    }
+
+    SectionCard(title = "Cronómetro de descanso") {
+        Text(
+            "%02d:%02d".format(remaining / 60, remaining % 60),
+            color = if (remaining == 0) TapeGreen else TapeYellow,
+            style = tabularBody,
+            fontSize = 44.sp,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        if (remaining == 0) Text("¡Descanso terminado!", color = TapeGreen, style = tabularBody, modifier = Modifier.fillMaxWidth())
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(60, 90, 120, 180).forEach { s ->
+                RowButton(text = "${s}s", onClick = { running = false; totalSec = s; remaining = s }, modifier = Modifier.weight(1f))
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            NumField("Segundos personalizados", custom, { custom = it }, modifier = Modifier.weight(1f))
+            RowButton(text = "Fijar", onClick = { custom.toIntOrNull()?.let { s -> totalSec = s; remaining = s; running = false } })
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            RowButton(
+                text = if (running) "Pausar" else "Iniciar",
+                onClick = { running = !running },
+                modifier = Modifier.weight(1f),
+            )
+            RowButton(text = "Reiniciar", onClick = { running = false; remaining = totalSec }, modifier = Modifier.weight(1f))
+        }
+    }
+}
