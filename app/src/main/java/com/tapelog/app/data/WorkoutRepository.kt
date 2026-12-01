@@ -64,9 +64,10 @@ class WorkoutRepository(
         dao.updateSet(set.copy(weightKg = kg))
     }
 
-    suspend fun completeSet(set: WorkoutSetEntity) {
-        require(set.repetitions != null) { "Añade las repeticiones antes de completar la serie." }
-        dao.updateSet(set.copy(isCompleted = true, completedAt = System.currentTimeMillis()))
+    suspend fun completeSet(setId: Long) {
+        val latest = dao.getSet(setId) ?: error("No se encontró la serie.")
+        require(latest.repetitions != null) { "Añade las repeticiones antes de completar la serie." }
+        dao.updateSet(latest.copy(isCompleted = true, completedAt = System.currentTimeMillis()))
     }
 
     suspend fun sessionExercises(sessionId: Long): List<WorkoutExerciseWithDetails> =
@@ -94,10 +95,10 @@ class WorkoutRepository(
             dao.clearSessionExercises()
             dao.clearSessions()
             dao.clearExercises()
-            if (exercises.isNotEmpty()) exercises.forEach { dao.insertExercise(it) }
-            if (sessions.isNotEmpty()) sessions.forEach { dao.insertSession(it) }
-            if (sessionExercises.isNotEmpty()) sessionExercises.forEach { dao.insertSessionExercise(it) }
-            if (sets.isNotEmpty()) sets.forEach { dao.insertSet(it) }
+            exercises.forEach { dao.insertExercise(it) }
+            sessions.forEach { dao.insertSession(it) }
+            sessionExercises.forEach { dao.insertSessionExercise(it) }
+            sets.forEach { dao.insertSet(it) }
         }
     }
 }
