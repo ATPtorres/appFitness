@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.tapelog.app.TapelogApp
 import com.tapelog.app.core.Format
 import com.tapelog.app.core.TapeBlue
@@ -36,6 +37,8 @@ import com.tapelog.app.data.local.RecordWithPhotos
 import com.tapelog.app.ui.common.EmptyState
 import com.tapelog.app.ui.common.PhotoThumb
 import com.tapelog.app.ui.common.SectionCard
+import com.tapelog.app.ui.progress.ProgressViewModel
+import com.tapelog.app.ui.progress.ProgressViewModelFactory
 
 @Composable
 fun HistoryScreen(
@@ -44,7 +47,9 @@ fun HistoryScreen(
 ) {
     val context = LocalContext.current
     val container = remember { (context.applicationContext as TapelogApp).container }
-    val records by container.repository.records.collectAsStateWithLifecycle(emptyList())
+    val progressViewModel: ProgressViewModel = viewModel(factory = ProgressViewModelFactory(container))
+    val progress by progressViewModel.uiState.collectAsStateWithLifecycle()
+    val records = progress.records
 
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(14.dp),
