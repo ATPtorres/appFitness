@@ -133,7 +133,7 @@ class BackupManager(
                             data.write(buffer, 0, n)
                         }
                         totalBytes += entryBytes
-                        require(totalBytes <= 60L * 1024 * 1024) { "El respaldo es demasiado grande." }
+                        require(totalBytes <= 70L * 1024 * 1024) { "El respaldo es demasiado grande." }
                         if (isManifest) {
                             require(manifest.size() == 0) { "Manifiesto duplicado." }
                             manifest.write(data.toByteArray())
