@@ -129,10 +129,13 @@ class PhotoManager(private val context: Context) {
     private fun persist(bitmap: Bitmap, recordId: Long?): String {
         val dir = if (recordId != null) File(photosRoot, recordId.toString()).apply { mkdirs() } else pendingDir
         val file = File(dir, "${UUID.randomUUID()}.jpg")
-        FileOutputStream(file).use { out ->
-            bitmap.compress(Bitmap.CompressFormat.JPEG, 80, out)
+        try {
+            FileOutputStream(file).use { out ->
+                bitmap.compress(Bitmap.CompressFormat.JPEG, 80, out)
+            }
+        } finally {
+            bitmap.recycle()
         }
-        bitmap.recycle()
         val prefix = if (recordId != null) "photos/$recordId" else "pending"
         return "$prefix/${file.name}"
     }
@@ -156,7 +159,9 @@ class PhotoManager(private val context: Context) {
             val h = bitmap.height
             if (maxOf(w, h) > maxDim) {
                 val scale = maxDim.toDouble() / maxOf(w, h)
-                bitmap = Bitmap.createScaledBitmap(bitmap, (w * scale).toInt(), (h * scale).toInt(), true)
+                val original = bitmap
+                bitmap = Bitmap.createScaledBitmap(original, (w * scale).toInt().coerceAtLeast(1), (h * scale).toInt().coerceAtLeast(1), true)
+                if (bitmap !== original) original.recycle()
             }
             return bitmap
         }
