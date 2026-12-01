@@ -1,12 +1,9 @@
 package com.tapelog.app.domain.calc
 
-/**
- * Calculadora de discos por lado de la barra.
- * Todos los pesos en la misma unidad (kg o lb); el plan se calcula con
- * pesos por lado = (objetivo - barra) / 2.
- */
-object PlateCalculator {
+import kotlin.math.roundToInt
 
+/** Calculadora de discos por lado. Todas las cantidades deben usar la misma unidad. */
+object PlateCalculator {
     data class PlateItem(val plateWeight: Double, val perSide: Int)
 
     data class Plan(
@@ -23,24 +20,44 @@ object PlateCalculator {
     }
 
     /**
-     * @param targetTotal peso total objetivo (barra + discos).
-     * @param barWeight peso de la barra.
-     * @param available pesos de discos disponibles (una sola cara, sin duplicar).
-     * Algoritmo voraz: toma el disco más grande que quepa, acumula por lado.
+     * Encuentra una combinación exacta o la más cercana por debajo del objetivo.
+     * Minimiza la cantidad de discos por lado; resolución de 0.01 kg/lb.
      */
     fun plan(targetTotal: Double, barWeight: Double, available: List<Double>): Plan {
-        val sorted = available.filter { it > 0 }.sortedDescending()
-        var remainingPerSide = (targetTotal - barWeight) / 2.0
-        val items = mutableListOf<PlateItem>()
-        for (plate in sorted) {
-            if (remainingPerSide <= 0.0001) break
-            val count = (remainingPerSide / plate).toInt()
-            if (count > 0) {
-                items.add(PlateItem(plate, count))
-                remainingPerSide -= count * plate
+        require(targetTotal.isFinite() && barWeight.isFinite() && targetTotal >= barWeight && barWeight >= 0.0)
+        val plates = available.filter { it.isFinite() && it > 0.0 }
+            .map { (it * 100.0).roundToInt() }.distinct().filter { it > 0 }.sortedDescending()
+        val required = ((targetTotal - barWeight) * 50.0).roundToInt()
+        if (required <= 0 || plates.isEmpty()) return Plan(emptyList(), barWeight, targetTotal, barWeight)
+        require(required <= 100_000) { "El peso objetivo es demasiado alto." }
+
+        val infinity = Int.MAX_VALUE / 4
+        val best = IntArray(required + 1) { infinity }
+        val previousPlate = IntArray(required + 1) { -1 }
+        best[0] = 0
+        for (sum in 1..required) {
+            for (plate in plates) {
+                if (plate > sum) continue
+                val candidate = best[sum - plate] + 1
+                if (candidate < best[sum]) {
+                    best[sum] = candidate
+                    previousPlate[sum] = plate
+                }
             }
         }
-        val achieved = barWeight + 2.0 * items.sumOf { it.plateWeight * it.perSide }
+        val achievedUnits = (required downTo 0).firstOrNull { best[it] < infinity } ?: 0
+        val counts = linkedMapOf<Int, Int>()
+        var remaining = achievedUnits
+        while (remaining > 0) {
+            val plate = previousPlate[remaining]
+            if (plate <= 0) break
+            counts[plate] = (counts[plate] ?: 0) + 1
+            remaining -= plate
+        }
+        val items = counts.entries.sortedByDescending { it.key }.map {
+            PlateItem(it.key / 100.0, it.value)
+        }
+        val achieved = barWeight + achievedUnits / 50.0
         return Plan(items, achieved, targetTotal, barWeight)
     }
 }
