@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tapelog.app.TapelogApp
 import com.tapelog.app.core.Format
+import com.tapelog.app.core.toKg
 import com.tapelog.app.core.TapeRed
 import com.tapelog.app.core.TapeText
 import com.tapelog.app.core.TapeTextMuted
@@ -134,7 +135,7 @@ fun SettingsScreen() {
                     Spacer(Modifier.height(10.dp))
                     NumField("Peso de barra por defecto", bar, { bar = it }, unit = unit.label)
                     Spacer(Modifier.height(10.dp))
-                    NumField("Discos disponibles (CSV)", plates, { plates = it }, modifier = Modifier.fillMaxWidth())
+                    NumField("Discos disponibles (CSV, siempre en kg)", plates, { plates = it }, modifier = Modifier.fillMaxWidth())
                     Spacer(Modifier.height(10.dp))
                     Text("Referencia de comparación por defecto", color = TapeTextMuted, style = tabularBody)
                     TextButton(onClick = { baselineMenu = true }) { Text(baseline.label, color = TapeText) }
@@ -153,7 +154,7 @@ fun SettingsScreen() {
                                     heightCm = height.parseDouble(),
                                     activityLevel = activity,
                                     preferredUnit = unit,
-                                    defaultBarWeightKg = bar.parseDouble() ?: 20.0,
+                                    defaultBarWeightKg = (bar.parseDouble() ?: 20.0).toKg(unit),
                                     platesKgCsv = plates,
                                     compareBaseline = baseline,
                                 )
