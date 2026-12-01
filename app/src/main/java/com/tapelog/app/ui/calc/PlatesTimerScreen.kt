@@ -29,6 +29,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tapelog.app.TapelogApp
 import com.tapelog.app.core.Format
 import com.tapelog.app.core.fromKg
+import com.tapelog.app.core.toKg
 import com.tapelog.app.core.TapeGreen
 import com.tapelog.app.core.TapeRed
 import com.tapelog.app.core.TapeText
