@@ -15,13 +15,16 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         WorkoutSessionEntity::class,
         WorkoutExerciseEntity::class,
         WorkoutSetEntity::class,
+        WorkoutRoutineEntity::class,
+        WorkoutRoutineExerciseEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = false,
 )
 abstract class TapelogDatabase : RoomDatabase() {
     abstract fun recordDao(): RecordDao
     abstract fun workoutDao(): WorkoutDao
+    abstract fun workoutRoutineDao(): WorkoutRoutineDao
 
     companion object {
         private val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -83,6 +86,40 @@ abstract class TapelogDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE session_exercises ADD COLUMN supersetGroupId TEXT")
+                db.execSQL("ALTER TABLE workout_sets ADD COLUMN setType TEXT NOT NULL DEFAULT 'EFFECTIVE'")
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS workout_routines (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        name TEXT NOT NULL,
+                        notes TEXT NOT NULL,
+                        createdAt INTEGER NOT NULL,
+                        updatedAt INTEGER NOT NULL
+                    )
+                """.trimIndent())
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS workout_routine_exercises (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        routineId INTEGER NOT NULL,
+                        exerciseId INTEGER NOT NULL,
+                        orderIndex INTEGER NOT NULL,
+                        targetSets INTEGER NOT NULL,
+                        targetReps TEXT NOT NULL,
+                        suggestedWeightKg REAL,
+                        restSeconds INTEGER NOT NULL,
+                        supersetGroupId TEXT,
+                        notes TEXT NOT NULL,
+                        FOREIGN KEY(routineId) REFERENCES workout_routines(id) ON UPDATE NO ACTION ON DELETE CASCADE,
+                        FOREIGN KEY(exerciseId) REFERENCES workout_exercises(id) ON UPDATE NO ACTION ON DELETE RESTRICT
+                    )
+                """.trimIndent())
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_workout_routine_exercises_routineId ON workout_routine_exercises(routineId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_workout_routine_exercises_exerciseId ON workout_routine_exercises(exerciseId)")
+            }
+        }
+
         @Volatile private var INSTANCE: TapelogDatabase? = null
 
         fun get(context: Context): TapelogDatabase =
@@ -92,7 +129,7 @@ abstract class TapelogDatabase : RoomDatabase() {
                     TapelogDatabase::class.java,
                     "tapelog.db"
                 )
-                    .addMigrations(MIGRATION_1_2)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .build()
                     .also { INSTANCE = it }
             }
