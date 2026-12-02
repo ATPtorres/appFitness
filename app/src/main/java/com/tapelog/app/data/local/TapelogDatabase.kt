@@ -17,14 +17,16 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         WorkoutSetEntity::class,
         WorkoutRoutineEntity::class,
         WorkoutRoutineExerciseEntity::class,
+        StrengthRecordEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = false,
 )
 abstract class TapelogDatabase : RoomDatabase() {
     abstract fun recordDao(): RecordDao
     abstract fun workoutDao(): WorkoutDao
     abstract fun workoutRoutineDao(): WorkoutRoutineDao
+    abstract fun strengthRecordDao(): StrengthRecordDao
 
     companion object {
         private val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -130,6 +132,28 @@ abstract class TapelogDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS strength_records (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        timestamp INTEGER NOT NULL,
+                        squat1rmKg REAL,
+                        bench1rmKg REAL,
+                        deadlift1rmKg REAL,
+                        note TEXT NOT NULL
+                    )
+                """.trimIndent())
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_strength_records_timestamp ON strength_records(timestamp)")
+                db.execSQL("""
+                    INSERT INTO strength_records(timestamp, squat1rmKg, bench1rmKg, deadlift1rmKg, note)
+                    SELECT timestamp, squat1rmKg, bench1rmKg, deadlift1rmKg, 'Migrado desde Body Records'
+                    FROM records
+                    WHERE squat1rmKg IS NOT NULL OR bench1rmKg IS NOT NULL OR deadlift1rmKg IS NOT NULL
+                """.trimIndent())
+            }
+        }
+
         @Volatile private var INSTANCE: TapelogDatabase? = null
 
         fun get(context: Context): TapelogDatabase =
@@ -139,9 +163,10 @@ abstract class TapelogDatabase : RoomDatabase() {
                     TapelogDatabase::class.java,
                     "tapelog.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                     .build()
                     .also { INSTANCE = it }
             }
     }
 }
+

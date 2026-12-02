@@ -217,6 +217,7 @@ fun SettingsScreen() {
                 TextButton(onClick = {
                     scope.launch {
                         container.repository.wipeAll()
+                        container.strengthRepository.wipeAll()
                         stats = 0 to 0L
                         Toast.makeText(context, "Datos borrados", Toast.LENGTH_SHORT).show()
                     }
@@ -233,3 +234,4 @@ private fun formatBytes(bytes: Long): String = when {
     bytes >= 1024 -> "%.0f KB".format(bytes / 1024.0)
     else -> "$bytes B"
 }
+

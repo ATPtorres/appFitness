@@ -37,7 +37,6 @@ import com.tapelog.app.core.TapeYellow
 import com.tapelog.app.core.tabularBody
 import com.tapelog.app.data.local.RecordWithPhotos
 import com.tapelog.app.data.local.MeasurementRecordEntity
-import com.tapelog.app.domain.calc.Deltas
 import com.tapelog.app.ui.common.EmptyState
 import com.tapelog.app.ui.common.PhotoThumb
 import com.tapelog.app.ui.common.SectionCard
@@ -107,15 +106,6 @@ private fun RecordCard(rwp: RecordWithPhotos, onClick: () -> Unit, onPhoto: (Lon
                     Text("Cintura ${Format.num(r.waistCm)} cm", color = TapeTextMuted, style = tabularBody)
                     Text("Cuello ${Format.num(r.neckCm)} cm", color = TapeTextMuted, style = tabularBody)
                 }
-                val lifts = listOfNotNull(
-                    r.squat1rmKg?.let { "SQ ${Format.num(it)}" },
-                    r.bench1rmKg?.let { "BP ${Format.num(it)}" },
-                    r.deadlift1rmKg?.let { "DL ${Format.num(it)}" },
-                )
-                if (lifts.isNotEmpty()) {
-                    Spacer(Modifier.height(4.dp))
-                    Text(lifts.joinToString("  ·  "), color = TapeTextMuted, style = tabularBody)
-                }
             }
         }
         if (rwp.photos.isNotEmpty()) {
@@ -137,7 +127,6 @@ private enum class HistoryMetric(
     WEIGHT("Peso", "kg", { it.weightKg }),
     WAIST("Cintura", "cm", { it.waistCm }),
     BODY_FAT("Grasa", "%", { it.effectivePgc }),
-    SBD("SBD", "kg", { Deltas.totalSbdKg(it) }),
 }
 
 @Composable
@@ -204,3 +193,4 @@ private fun HistoryChart(records: List<RecordWithPhotos>, metric: HistoryMetric,
         Text("Máx ${Format.num(maxValue)} ${metric.unit}", color = TapeTextMuted, style = tabularBody)
     }
 }
+

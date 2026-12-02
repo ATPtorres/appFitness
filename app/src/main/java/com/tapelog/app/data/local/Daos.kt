@@ -73,3 +73,28 @@ interface RecordDao {
     @Query("DELETE FROM photos")
     suspend fun clearPhotos()
 }
+
+@Dao
+interface StrengthRecordDao {
+    @Query("SELECT * FROM strength_records ORDER BY timestamp DESC")
+    fun observeAll(): Flow<List<StrengthRecordEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(record: StrengthRecordEntity): Long
+
+    @Update
+    suspend fun update(record: StrengthRecordEntity)
+
+    @Delete
+    suspend fun delete(record: StrengthRecordEntity)
+
+    @Query("DELETE FROM strength_records")
+    suspend fun clearAll()
+
+    @Query("SELECT * FROM strength_records ORDER BY timestamp ASC")
+    suspend fun allRecords(): List<StrengthRecordEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertRecords(records: List<StrengthRecordEntity>)
+}
+

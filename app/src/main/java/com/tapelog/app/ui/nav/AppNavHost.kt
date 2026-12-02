@@ -44,6 +44,7 @@ import com.tapelog.app.ui.edit.RecordEditScreen
 import com.tapelog.app.ui.gallery.PhotoViewerScreen
 import com.tapelog.app.ui.history.HistoryScreen
 import com.tapelog.app.ui.settings.SettingsScreen
+import com.tapelog.app.ui.strength.StrengthRecordsScreen
 import com.tapelog.app.ui.workout.WorkoutViewModel
 import com.tapelog.app.ui.workout.WorkoutViewModelFactory
 import com.tapelog.app.ui.workout.WorkoutsScreen
@@ -56,7 +57,7 @@ fun AppNavHost() {
     val app = LocalContext.current.applicationContext as TapelogApp
     val tabs = listOf(
         TabItem("Inicio", Icons.Default.Home, Routes.DASHBOARD),
-        TabItem("Historial", Icons.Default.List, Routes.HISTORY),
+        TabItem("Body", Icons.Default.List, Routes.HISTORY),
         TabItem("Entrenos", Icons.Default.FitnessCenter, Routes.WORKOUTS),
         TabItem("Herramientas", Icons.Default.Build, Routes.CALC_MENU),
         TabItem("Ajustes", Icons.Default.Settings, Routes.SETTINGS),
@@ -99,6 +100,7 @@ fun AppNavHost() {
                     onNewRecord = { navController.navigate(Routes.edit(0)) },
                     onOpenHistory = { navController.navigate(Routes.HISTORY) },
                     onOpenCompare = { navController.navigate(Routes.COMPARE) },
+                    onOpenStrength = { navController.navigate(Routes.STRENGTH) },
                     onOpenCalc = { navController.navigate(it) },
                     onOpenDetail = { navController.navigate(Routes.detail(it)) },
                     onOpenPhoto = { navController.navigate(Routes.viewer(it)) },
@@ -109,6 +111,9 @@ fun AppNavHost() {
                     onOpenDetail = { navController.navigate(Routes.detail(it)) },
                     onOpenPhoto = { navController.navigate(Routes.viewer(it)) },
                 )
+            }
+            composable(Routes.STRENGTH) {
+                StrengthRecordsScreen(onBack = { navController.popBackStack() })
             }
             composable(Routes.WORKOUTS) {
                 val workoutViewModel: WorkoutViewModel = viewModel(

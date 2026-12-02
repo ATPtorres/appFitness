@@ -5,6 +5,7 @@ import com.tapelog.app.data.BackupManager
 import com.tapelog.app.data.PhotoManager
 import com.tapelog.app.data.ProfileStore
 import com.tapelog.app.data.RecordRepository
+import com.tapelog.app.data.StrengthRecordRepository
 import com.tapelog.app.data.RestTimerNotifications
 import com.tapelog.app.data.WorkoutRepository
 import com.tapelog.app.data.WorkoutRoutineRepository
@@ -16,9 +17,10 @@ class AppContainer(context: Application) {
     val photoManager = PhotoManager(context)
     val profileStore = ProfileStore(context)
     val repository = RecordRepository(db.recordDao(), photoManager)
+    val strengthRepository = StrengthRecordRepository(db.strengthRecordDao())
     val workoutRepository = WorkoutRepository(db.workoutDao(), db, context)
     val workoutRoutineRepository = WorkoutRoutineRepository(db.workoutRoutineDao(), db.workoutDao(), db)
-    val backupManager = BackupManager(db.recordDao(), photoManager, workoutRepository, workoutRoutineRepository, context)
+    val backupManager = BackupManager(db.recordDao(), photoManager, workoutRepository, workoutRoutineRepository, db.strengthRecordDao(), context)
 }
 
 class TapelogApp : Application() {
@@ -32,3 +34,4 @@ class TapelogApp : Application() {
         RestTimerNotifications.reschedule(this)
     }
 }
+

@@ -11,6 +11,8 @@ import com.tapelog.app.data.local.WorkoutExerciseEntity
 import com.tapelog.app.data.local.WorkoutSetEntity
 import com.tapelog.app.data.local.WorkoutRoutineEntity
 import com.tapelog.app.data.local.WorkoutRoutineExerciseEntity
+import com.tapelog.app.data.local.StrengthRecordDao
+import com.tapelog.app.data.local.StrengthRecordEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -52,6 +54,9 @@ data class RecordDto(
 data class PhotoDto(val recordId: Long, val fileName: String, val createdAt: Long)
 
 @Serializable
+data class StrengthRecordDto(val id: Long, val timestamp: Long, val squat1rmKg: Double? = null, val bench1rmKg: Double? = null, val deadlift1rmKg: Double? = null, val note: String = "")
+
+@Serializable
 data class ExerciseDto(val id: Long, val name: String, val primaryMuscle: String? = null, val notes: String = "", val isArchived: Boolean = false, val createdAt: Long)
 
 @Serializable
@@ -81,6 +86,7 @@ data class BackupDto(
     val workoutSets: List<WorkoutSetDto> = emptyList(),
     val workoutRoutines: List<WorkoutRoutineDto> = emptyList(),
     val routineExercises: List<WorkoutRoutineExerciseDto> = emptyList(),
+    val strengthRecords: List<StrengthRecordDto> = emptyList(),
 )
 
 /**
@@ -92,6 +98,7 @@ class BackupManager(
     private val photoManager: PhotoManager,
     private val workoutRepository: WorkoutRepository,
     private val workoutRoutineRepository: WorkoutRoutineRepository,
+    private val strengthDao: StrengthRecordDao,
     private val context: Context,
 ) {
     private val json = Json { ignoreUnknownKeys = true; prettyPrint = true }
@@ -134,6 +141,7 @@ class BackupManager(
                 WorkoutRoutineExerciseDto(it.id, it.routineId, it.exerciseId, it.orderIndex, it.targetSets,
                     it.targetReps, it.suggestedWeightKg, it.restSeconds, it.supersetGroupId, it.notes)
             },
+            strengthRecords = strengthDao.allRecords().map { StrengthRecordDto(it.id, it.timestamp, it.squat1rmKg, it.bench1rmKg, it.deadlift1rmKg, it.note) },
         )
         val output = context.contentResolver.openOutputStream(uri)
             ?: error("No se pudo abrir el destino del respaldo.")
@@ -272,6 +280,8 @@ class BackupManager(
                 )
             }
             dao.replaceAll(dto.records.map { it.toEntity() }, restored)
+            strengthDao.clearAll()
+            strengthDao.insertRecords(dto.strengthRecords.map { StrengthRecordEntity(it.id, it.timestamp, it.squat1rmKg, it.bench1rmKg, it.deadlift1rmKg, it.note) })
             if (dto.version >= 2) {
                 workoutRepository.restoreWorkoutData(
                     exercises = dto.exercises.map {
@@ -371,3 +381,4 @@ class BackupManager(
         fun iso(ms: Long): String = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US).format(java.util.Date(ms))
     }
 }
+

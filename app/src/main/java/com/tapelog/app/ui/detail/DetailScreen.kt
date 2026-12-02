@@ -142,34 +142,6 @@ fun DetailScreen(
             }
             }
 
-            item {
-                SectionCard(title = "Básicos · 1RM (${unit.label})") {
-                    Lift.entries.forEach { lift ->
-                        val curr = when (lift) {
-                            Lift.SQUAT -> r.squat1rmKg
-                            Lift.BENCH -> r.bench1rmKg
-                            Lift.DEADLIFT -> r.deadlift1rmKg
-                        }?.fromKg(unit)
-                        val prev = when (lift) {
-                            Lift.SQUAT -> baseline?.record?.squat1rmKg
-                            Lift.BENCH -> baseline?.record?.bench1rmKg
-                            Lift.DEADLIFT -> baseline?.record?.deadlift1rmKg
-                        }?.fromKg(unit)
-                        Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
-                            Text(lift.label, color = TapeTextMuted, style = tabularBody, modifier = Modifier.weight(1f))
-                            Text("${Format.num(prev)} → ${Format.num(curr)}", color = TapeText, style = tabularBody, modifier = Modifier.padding(end = 14.dp))
-                            DeltaText(abs = if (prev != null && curr != null) curr - prev else null, pct = null, unit = unit.label)
-                        }
-                    }
-                    val tot = Deltas.totalSbdKg(r)?.fromKg(unit)
-                    val totPrev = Deltas.totalSbdKg(baseline?.record)?.fromKg(unit)
-                    Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
-                        Text("SBD total", color = TapeText, style = tabularBody, modifier = Modifier.weight(1f))
-                        Text(Format.num(tot), color = TapeText, style = tabularBody)
-                    }
-                }
-            }
-
             if (rwp!!.photos.isNotEmpty()) {
                 item {
                     SectionCard(title = "Fotos") {
@@ -238,3 +210,4 @@ private fun Stat(label: String, value: String, unit: String) {
         Text("$value ${unit.let { if (it.isBlank()) "" else it }}", color = TapeText, style = tabularBody)
     }
 }
+

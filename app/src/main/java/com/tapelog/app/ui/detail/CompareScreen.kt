@@ -98,29 +98,6 @@ fun CompareScreen(onBack: () -> Unit, onOpenPhoto: (Long) -> Unit) {
                     }
                 }
                 item {
-                    SectionCard(title = "Básicos 1RM (${profile.preferredUnit.label})") {
-                        val unit = profile.preferredUnit
-                        Lift.entries.forEach { lift ->
-                            val prev = when (lift) {
-                                Lift.SQUAT -> ar.squat1rmKg
-                                Lift.BENCH -> ar.bench1rmKg
-                                Lift.DEADLIFT -> ar.deadlift1rmKg
-                            }?.fromKg(unit)
-                            val curr = when (lift) {
-                                Lift.SQUAT -> br.squat1rmKg
-                                Lift.BENCH -> br.bench1rmKg
-                                Lift.DEADLIFT -> br.deadlift1rmKg
-                            }?.fromKg(unit)
-                            if (prev != null || curr != null) {
-                                CompareRow(DeltaRow(lift.label, prev, curr, unit.label))
-                            }
-                        }
-                        val totA = Deltas.totalSbdKg(ar)?.fromKg(unit)
-                        val totB = Deltas.totalSbdKg(br)?.fromKg(unit)
-                        if (totB != null) CompareRow(DeltaRow("SBD total", totA, totB, unit.label))
-                    }
-                }
-                item {
                     SectionCard(title = "Ritmo de cambio (promedio semanal)") {
                         listOf(
                             "Peso (kg)" to (ar.weightKg to br.weightKg),
@@ -234,3 +211,4 @@ private fun RecordSelector(
         }
     }
 }
+

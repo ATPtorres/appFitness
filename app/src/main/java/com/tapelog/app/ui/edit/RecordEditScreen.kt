@@ -195,7 +195,7 @@ fun RecordEditScreen(
         if (h != null) BodyComposition.compute(weight.parseDouble()!!, effectivePgc, h) else null
     } else null
 
-    ScreenScaffold(title = if (recordId > 0) "Editar registro" else "Nuevo registro", onBack = onBack) { padding ->
+    ScreenScaffold(title = if (recordId > 0) "Editar Body Record" else "Nuevo Body Record", onBack = onBack) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding).padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -261,19 +261,8 @@ fun RecordEditScreen(
             }
 
             item {
-                SectionCard {
-                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                        Text("Fuerza en básicos (1RM)", style = tabularBody, color = TapeText, modifier = Modifier.weight(1f))
-                        TextButton(onClick = { basicsExpanded = !basicsExpanded }) {
-                            Text(if (basicsExpanded) "Ocultar" else "Mostrar")
-                        }
-                    }
-                    if (basicsExpanded) {
-                        Spacer(Modifier.height(8.dp))
-                        LiftEditor(Lift.SQUAT, squat, { squat = it }, profile.preferredUnit)
-                        LiftEditor(Lift.BENCH, bench, { bench = it }, profile.preferredUnit)
-                        LiftEditor(Lift.DEADLIFT, deadlift, { deadlift = it }, profile.preferredUnit)
-                    }
+                SectionCard(title = "Strength Records") {
+                    Text("Los récords de banca, sentadilla y peso muerto se registran por separado para mantener este registro enfocado en tu cuerpo.", color = TapeTextMuted, style = tabularBody)
                 }
             }
 
@@ -384,9 +373,10 @@ fun RecordEditScreen(
                             note = note.trim(),
                             bodyFatPctManual = manualPgc.parseDouble(),
                             bodyFatPctComputed = computedPgc,
-                            squat1rmKg = resolveLift(squat, unit),
-                            bench1rmKg = resolveLift(bench, unit),
-                            deadlift1rmKg = resolveLift(deadlift, unit),
+                            // Los básicos viven en Strength Records, no en Body Records.
+                            squat1rmKg = null,
+                            bench1rmKg = null,
+                            deadlift1rmKg = null,
                         )
                         scope.launch {
                             container.repository.save(rec, pendingPhotos, removedPhotoIds)
@@ -452,4 +442,5 @@ private fun LiftEditor(lift: Lift, state: LiftState, onChange: (LiftState) -> Un
         }
     }
 }
+
 

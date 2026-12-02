@@ -86,6 +86,7 @@ fun DashboardScreen(
     onNewRecord: () -> Unit,
     onOpenHistory: () -> Unit,
     onOpenCompare: () -> Unit,
+    onOpenStrength: () -> Unit,
     onOpenCalc: (String) -> Unit,
     onOpenDetail: (Long) -> Unit,
     onOpenPhoto: (Long) -> Unit,
@@ -158,12 +159,6 @@ fun DashboardScreen(
                             }
                             Spacer(Modifier.height(8.dp))
                             Deltas.measures(baseline?.record, record).filter { it.current != null || it.previous != null }.forEach { DeltaLine(it) }
-                            val lifts = Lift.entries.mapNotNull { lift ->
-                                val previous = liftValue(baseline?.record, lift)?.fromKg(profile.preferredUnit)
-                                val current = liftValue(record, lift)?.fromKg(profile.preferredUnit)
-                                if (previous == null && current == null) null else DeltaRow(lift.label, previous, current, profile.preferredUnit.label)
-                            }
-                            if (lifts.isNotEmpty()) { Spacer(Modifier.height(8.dp)); Text("Básicos (1RM)", color = TapeYellow, style = tabularBody); lifts.forEach { DeltaLine(it) } }
                         }
                     }
                 }
@@ -175,6 +170,17 @@ fun DashboardScreen(
                             latest.photos.take(5).forEach { photo -> PhotoThumb(photo.relativePath, { onOpenPhoto(photo.id) }, Modifier.size(62.dp).clip(RoundedCornerShape(8.dp))) }
                         }
                     }
+                }
+            }
+        }
+        item {
+            SectionCard(modifier = Modifier.clickable(onClick = onOpenStrength)) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Strength Records", color = TapeYellow, fontWeight = FontWeight.SemiBold)
+                        Text("Historial separado de banca, sentadilla y peso muerto", color = TapeTextMuted, style = tabularBody)
+                    }
+                    Icon(Icons.Default.ChevronRight, "Abrir Strength Records", tint = TapeTextMuted)
                 }
             }
         }
@@ -203,7 +209,7 @@ fun DashboardScreen(
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
         Box(Modifier.size(42.dp).clip(CircleShape).background(TapeYellow), contentAlignment = Alignment.Center) { Text("TL", color = Color(0xFF151515), fontWeight = FontWeight.Bold, fontSize = 14.sp) }
         Spacer(Modifier.size(12.dp))
-        Column(Modifier.weight(1f)) { Text("Tu progreso", color = TapeText, fontSize = 24.sp, fontWeight = FontWeight.SemiBold); Text(if (count == 0) "Empieza tu registro personal" else "Una vista clara de tu evolución", color = TapeTextMuted, style = tabularBody) }
+        Column(Modifier.weight(1f)) { Text("Body Records", color = TapeText, fontSize = 24.sp, fontWeight = FontWeight.SemiBold); Text(if (count == 0) "Empieza tu registro personal" else "Peso, medidas, composición y fotos", color = TapeTextMuted, style = tabularBody) }
         IconButton(onClick = onHistory) { Icon(Icons.Default.CalendarMonth, "Abrir historial", tint = TapeText) }
     }
 }
@@ -243,8 +249,6 @@ fun DashboardScreen(
 @Composable private fun ToolRow(label: String, description: String, route: String, onOpen: (String) -> Unit) {
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { onOpen(route) }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Default.FitnessCenter, null, tint = TapeBlue, modifier = Modifier.size(18.dp)); Spacer(Modifier.size(10.dp)); Column(Modifier.weight(1f)) { Text(label, color = TapeText); Text(description, color = TapeTextMuted, style = tabularBody) }; Icon(Icons.Default.ArrowForward, null, tint = TapeTextMuted, modifier = Modifier.size(18.dp)) }
 }
-
-private fun liftValue(record: com.tapelog.app.data.local.MeasurementRecordEntity?, lift: Lift): Double? = when (lift) { Lift.SQUAT -> record?.squat1rmKg; Lift.BENCH -> record?.bench1rmKg; Lift.DEADLIFT -> record?.deadlift1rmKg }
 
 @Composable private fun DeltaLine(row: DeltaRow) { Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) { Text(row.label, color = TapeTextMuted, style = tabularBody, modifier = Modifier.weight(1f)); Text("${Format.num(row.previous)} → ${Format.num(row.current)}", color = TapeText, style = tabularBody, modifier = Modifier.padding(end = 10.dp)); DeltaText(abs = row.absDiff, pct = row.pctDiff, unit = row.unit) } }
 
