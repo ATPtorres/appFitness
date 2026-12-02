@@ -75,9 +75,16 @@ fun WorkoutsScreen(viewModel: WorkoutViewModel) {
                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(routine.routine.name)
                                 if (routine.routine.notes.isNotBlank()) Text(routine.routine.notes, color = TapeTextMuted)
-                                routine.exercises.sortedBy { it.orderIndex }.forEach { template ->
+                                routine.exercises.sortedBy { it.orderIndex }.forEachIndexed { index, template ->
                                     val exerciseName = state.exercises.firstOrNull { it.id == template.exerciseId }?.name ?: "Ejercicio"
-                                    Text("• $exerciseName · ${template.targetSets} × ${template.targetReps}")
+                                    Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                                        Text("• $exerciseName · ${template.targetSets} × ${template.targetReps}")
+                                        if (index < routine.exercises.size - 1) {
+                                            TextButton(onClick = { viewModel.toggleRoutineSuperset(routine.routine.id, template.id) }) {
+                                                Text(if (template.supersetGroupId == null) "Superserie ↓" else "Quitar grupo")
+                                            }
+                                        }
+                                    }
                                 }
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     TextButton(onClick = { viewModel.startRoutine(routine.routine.id) }) { Text("Iniciar") }
