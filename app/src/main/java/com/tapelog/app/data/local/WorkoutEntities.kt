@@ -1,5 +1,6 @@
 package com.tapelog.app.data.local
 
+import androidx.room.ColumnInfo
 import androidx.room.Embedded
 import androidx.room.Entity
 import androidx.room.ForeignKey
@@ -87,7 +88,7 @@ data class WorkoutSetEntity(
     val rir: Double? = null,
     val isCompleted: Boolean = false,
     val completedAt: Long? = null,
-    val setType: String = TYPE_EFFECTIVE,
+    @ColumnInfo(defaultValue = "'EFFECTIVE'") val setType: String = TYPE_EFFECTIVE,
 ) {
     companion object {
         const val TYPE_WARMUP = "WARMUP"
