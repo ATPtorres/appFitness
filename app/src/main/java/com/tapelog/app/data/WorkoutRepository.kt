@@ -56,6 +56,10 @@ class WorkoutRepository(
         return itemId
     }
 
+    suspend fun setSupersetGroup(item: WorkoutExerciseEntity, groupId: String?) {
+        dao.updateSessionExercise(item.copy(supersetGroupId = groupId))
+    }
+
     suspend fun saveExerciseNote(item: WorkoutExerciseEntity, note: String) {
         dao.updateSessionExercise(item.copy(notes = note.take(1000)))
     }
