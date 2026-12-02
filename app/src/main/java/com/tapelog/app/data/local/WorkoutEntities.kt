@@ -32,6 +32,10 @@ data class WorkoutSessionEntity(
     val status: String = STATUS_ACTIVE,
     val unit: String = "KG",
     val notes: String = "",
+    val pausedAt: Long? = null,
+    val totalPausedMillis: Long = 0,
+    val restEndAt: Long? = null,
+    val restRemainingMillis: Long? = null,
 ) {
     companion object {
         const val STATUS_ACTIVE = "ACTIVE"
@@ -64,6 +68,7 @@ data class WorkoutExerciseEntity(
     val orderIndex: Int,
     val notes: String = "",
     val supersetGroupId: String? = null,
+    val restSeconds: Int = 90,
 )
 
 @Entity(
