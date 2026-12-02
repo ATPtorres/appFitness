@@ -251,13 +251,13 @@ private fun WorkoutExerciseCard(
         )
         TextButton(onClick = { onSaveNote(exerciseNote) }) { Text("Guardar nota") }
         TextButton(onClick = onToggleSuperset) { Text(if (item.item.supersetGroupId == null) "Vincular con el siguiente (superserie)" else "Quitar de superserie") }
-        TextButton(onClick = onToggleSuperset) { Text(if (item.item.supersetGroupId == null) "Vincular con el siguiente (superserie)" else "Quitar de superserie") }
         item.sets.forEach { set ->
             WorkoutSetEditor(
                 set = set,
                 unit = unit,
                 onSave = onSaveSet,
                 onComplete = onCompleteSet,
+                onToggleType = onToggleSetType,
             )
         }
         OutlinedButton(onClick = onAddSet, modifier = Modifier.fillMaxWidth()) {
