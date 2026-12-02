@@ -236,7 +236,7 @@ class BackupManager(
                     (it.weightKg == null || (it.weightKg.isFinite() && it.weightKg >= 0.0)) &&
                     (it.repetitions == null || it.repetitions >= 0) &&
                     (it.rpe == null || it.rpe in 0.0..10.0) &&
-                    (it.rir == null || it.rir in 0.0..10.0)
+                    (it.rir == null || it.rir in 0.0..10.0) && it.setType in setOf("WARMUP", "EFFECTIVE")
             }) { "El respaldo contiene series inválidas." }
         }
 
