@@ -121,6 +121,11 @@ class WorkoutViewModel(
         refresh()
     }
 
+    fun toggleSetType(set: WorkoutSetEntity) = launchAction {
+        repository.saveSet(set.copy(setType = if (set.setType == WorkoutSetEntity.TYPE_WARMUP) WorkoutSetEntity.TYPE_EFFECTIVE else WorkoutSetEntity.TYPE_WARMUP), set.weightKg, "KG")
+        refresh()
+    }
+
     fun saveSet(set: WorkoutSetEntity, displayWeight: Double?, unit: String) = launchAction {
         repository.saveSet(set, displayWeight, unit)
         refresh()
