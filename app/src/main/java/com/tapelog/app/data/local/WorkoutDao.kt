@@ -37,6 +37,23 @@ interface WorkoutDao {
     @Query("SELECT * FROM workout_sessions ORDER BY startedAt DESC")
     fun observeSessions(): Flow<List<WorkoutSessionEntity>>
 
+    @Query("""
+        SELECT s.id AS sessionId, s.startedAt AS startedAt, s.endedAt AS endedAt,
+               e.id AS exerciseId, e.name AS exerciseName, e.primaryMuscle AS primaryMuscle,
+               ws.setType AS setType, ws.weightKg AS weightKg, ws.repetitions AS repetitions,
+               ws.completedAt AS completedAt
+        FROM workout_sets AS ws
+        INNER JOIN session_exercises AS se ON se.id = ws.workoutExerciseId
+        INNER JOIN workout_sessions AS s ON s.id = se.sessionId
+        INNER JOIN workout_exercises AS e ON e.id = se.exerciseId
+        WHERE s.status = 'COMPLETED'
+          AND ws.isCompleted = 1
+          AND ws.setType = 'EFFECTIVE'
+          AND ws.completedAt IS NOT NULL
+        ORDER BY ws.completedAt ASC
+    """)
+    fun observeAnalyticsSets(): Flow<List<WorkoutAnalyticsSetRow>>
+
     @Query("SELECT * FROM workout_sessions WHERE status = 'ACTIVE' ORDER BY startedAt DESC LIMIT 1")
     suspend fun activeSession(): WorkoutSessionEntity?
 

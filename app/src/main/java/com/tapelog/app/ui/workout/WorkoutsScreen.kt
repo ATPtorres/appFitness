@@ -68,6 +68,7 @@ fun WorkoutsScreen(viewModel: WorkoutViewModel) {
             delay(1000L)
         }
     }
+    var showAnalytics by remember { mutableStateOf(false) }
     var showCreateExercise by remember { mutableStateOf(false) }
     var showAddExercise by remember { mutableStateOf(false) }
     var showCreateRoutine by remember { mutableStateOf(false) }
@@ -83,7 +84,15 @@ fun WorkoutsScreen(viewModel: WorkoutViewModel) {
             modifier = Modifier.fillMaxSize().padding(padding).padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (state.activeSession == null) {
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    TextButton(onClick = { showAnalytics = false }) { Text(if (showAnalytics) "← Entrenamientos" else "Entrenamientos") }
+                    TextButton(onClick = { showAnalytics = true }) { Text("Estadísticas") }
+                }
+            }
+            if (showAnalytics) {
+                item { WorkoutAnalyticsContent(rows = state.analyticsRows, sessions = state.sessions) }
+            } else if (state.activeSession == null) {
                 item {
                     SectionCard(title = "Entrenamiento") {
                         Text("Registra tus sesiones, ejercicios y series en un solo lugar.")
