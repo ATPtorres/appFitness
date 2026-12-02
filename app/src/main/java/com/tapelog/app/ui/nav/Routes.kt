@@ -3,6 +3,7 @@ package com.tapelog.app.ui.nav
 object Routes {
     const val DASHBOARD = "dashboard"
     const val HISTORY = "history"
+    const val WORKOUTS = "workouts"
     const val EDIT = "edit/{recordId}"
     const val DETAIL = "detail/{recordId}"
     const val COMPARE = "compare"

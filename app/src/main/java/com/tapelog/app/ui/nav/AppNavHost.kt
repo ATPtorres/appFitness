@@ -2,6 +2,7 @@ package com.tapelog.app.ui.nav
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Settings
@@ -14,12 +15,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.tapelog.app.TapelogApp
 import com.tapelog.app.core.TapeBg
 import com.tapelog.app.core.TapeSurface
 import com.tapelog.app.ui.calc.CaloriesCalcScreen
@@ -35,15 +39,20 @@ import com.tapelog.app.ui.edit.RecordEditScreen
 import com.tapelog.app.ui.gallery.PhotoViewerScreen
 import com.tapelog.app.ui.history.HistoryScreen
 import com.tapelog.app.ui.settings.SettingsScreen
+import com.tapelog.app.ui.workout.WorkoutViewModel
+import com.tapelog.app.ui.workout.WorkoutViewModelFactory
+import com.tapelog.app.ui.workout.WorkoutsScreen
 
 private data class TabItem(val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector, val route: String)
 
 @Composable
 fun AppNavHost() {
     val navController = rememberNavController()
+    val app = LocalContext.current.applicationContext as TapelogApp
     val tabs = listOf(
         TabItem("Inicio", Icons.Default.Home, Routes.DASHBOARD),
         TabItem("Historial", Icons.Default.List, Routes.HISTORY),
+        TabItem("Entrenos", Icons.Default.FitnessCenter, Routes.WORKOUTS),
         TabItem("Herramientas", Icons.Default.Build, Routes.CALC_MENU),
         TabItem("Ajustes", Icons.Default.Settings, Routes.SETTINGS),
     )
@@ -91,6 +100,12 @@ fun AppNavHost() {
                     onOpenDetail = { navController.navigate(Routes.detail(it)) },
                     onOpenPhoto = { navController.navigate(Routes.viewer(it)) },
                 )
+            }
+            composable(Routes.WORKOUTS) {
+                val workoutViewModel: WorkoutViewModel = viewModel(
+                    factory = WorkoutViewModelFactory(app.container.workoutRepository, app.container.profileStore, app.container.workoutRoutineRepository)
+                )
+                WorkoutsScreen(workoutViewModel)
             }
             composable(Routes.CALC_MENU) {
                 CalcMenuScreen(onOpen = { navController.navigate(it) })
