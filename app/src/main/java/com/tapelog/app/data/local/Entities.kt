@@ -1,11 +1,13 @@
 package com.tapelog.app.data.local
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import androidx.room.Relation
 import androidx.room.Embedded
+import com.tapelog.app.domain.model.PhotoType
 
 /**
  * Registro de progreso. Las medidas en cm, el peso y los 1RM en kg internamente;
@@ -55,7 +57,11 @@ data class RecordPhotoEntity(
     /** Ruta relativa a filesDir, p. ej. "photos/12/abc.jpg". */
     val relativePath: String,
     val createdAt: Long = System.currentTimeMillis(),
-)
+    /** Frente / Perfil / Espalda. Las fotos antiguas quedan como UNKNOWN. */
+    @ColumnInfo(defaultValue = "UNKNOWN") val photoType: String = PhotoType.UNKNOWN.name,
+) {
+    val type: PhotoType get() = PhotoType.fromStorage(photoType)
+}
 
 data class RecordWithPhotos(
     @Embedded val record: MeasurementRecordEntity,

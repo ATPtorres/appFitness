@@ -26,8 +26,15 @@ fun CalcMenuScreen(onOpen: (String) -> Unit) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
+                SectionCard(title = "Analítica de progreso") {
+                    MenuButton("Análisis avanzado", "Curvas de peso, grasa, FFMI, medidas y fuerza") { onOpen(Routes.ANALYTICS) }
+                    MenuButton("Comparar progreso de fotos", "Frente, perfil y espalda con zoom sincronizado") { onOpen(Routes.PHOTO_PROGRESS) }
+                    MenuButton("Recomposición corporal", "Grasa perdida vs. masa muscular ganada") { onOpen(Routes.CALC_RECOMP) }
+                }
+            }
+            item {
                 SectionCard(title = "Calculadoras de cuerpo") {
-                    MenuButton("FFMI (normalizado y bruto)", "Masa grasa, FFM e índice") { onOpen(Routes.CALC_FFMI) }
+                    MenuButton("FFMI (normalizado y bruto)", "Masa grasa, FFM, índice y ranking natural") { onOpen(Routes.CALC_FFMI) }
                     MenuButton("Calorías (TMB / TDEE)", "Mifflin-St Jeor, metas y proteína") { onOpen(Routes.CALC_CALORIES) }
                 }
             }

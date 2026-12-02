@@ -107,6 +107,13 @@ fun SettingsScreen() {
                 .onFailure { Toast.makeText(context, "No se pudo exportar CSV: ${it.message}", Toast.LENGTH_LONG).show() }
         }
     }
+    val exportStrengthCsv = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        if (uri != null) scope.launch {
+            runCatching { container.backupManager.exportStrengthCsv(uri) }
+                .onSuccess { Toast.makeText(context, "CSV de fuerza exportado", Toast.LENGTH_LONG).show() }
+                .onFailure { Toast.makeText(context, "No se pudo exportar CSV de fuerza: ${it.message}", Toast.LENGTH_LONG).show() }
+        }
+    }
 
     ScreenScaffold(title = "Ajustes y respaldo") { padding ->
         LazyColumn(
@@ -193,6 +200,10 @@ fun SettingsScreen() {
                             exportCsv.launch("tapelog_records.csv")
                         }, modifier = Modifier.weight(1f))
                     }
+                    Spacer(Modifier.height(10.dp))
+                    RowButton(text = "Exportar CSV de fuerza (SBD)", onClick = {
+                        exportStrengthCsv.launch("tapelog_strength.csv")
+                    })
                     Spacer(Modifier.height(10.dp))
                     Text("Importar reemplaza todos los datos actuales; conviene exportar un ZIP antes.", color = TapeTextMuted, style = tabularBody)
                 }

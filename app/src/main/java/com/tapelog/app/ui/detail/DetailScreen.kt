@@ -41,9 +41,9 @@ import com.tapelog.app.data.local.RecordWithPhotos
 import com.tapelog.app.domain.calc.BodyComposition
 import com.tapelog.app.domain.calc.Deltas
 import com.tapelog.app.domain.calc.Indices
-import com.tapelog.app.domain.model.Lift
 import com.tapelog.app.domain.model.Profile
 import com.tapelog.app.ui.common.DeltaText
+import com.tapelog.app.ui.common.FfmiRankCard
 import com.tapelog.app.ui.common.PhotoThumb
 import com.tapelog.app.ui.common.RowButton
 import com.tapelog.app.ui.common.ScreenScaffold
@@ -110,10 +110,6 @@ fun DetailScreen(
                         Stat("FFMI br.", if (comp != null) Format.num(comp.ffmiRaw) else "--", "")
                         Stat("FFMI n.", if (comp != null) Format.num(comp.ffmiNormalized) else "--", "")
                     }
-                    if (comp != null) {
-                        Spacer(Modifier.height(6.dp))
-                        Text(BodyComposition.ffmiReference(comp.ffmiNormalized), color = TapeTextMuted, style = tabularBody)
-                    }
                     Spacer(Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                         Stat("Cintura/Cadera", if (whr != null) Format.num(whr, 2) else "--", "")
@@ -124,6 +120,10 @@ fun DetailScreen(
                         Text("Nota: ${r.note}", color = TapeTextMuted, style = tabularBody)
                     }
                 }
+            }
+
+            if (comp != null) {
+                item { FfmiRankCard(comp.ffmiNormalized) }
             }
 
             item {
@@ -147,7 +147,10 @@ fun DetailScreen(
                     SectionCard(title = "Fotos") {
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             rwp!!.photos.forEach { photo ->
-                                PhotoThumb(filePath = photo.relativePath, onClick = { onOpenPhoto(photo.id) }, modifier = Modifier.size(96.dp))
+                                Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+                                    PhotoThumb(filePath = photo.relativePath, onClick = { onOpenPhoto(photo.id) }, modifier = Modifier.size(96.dp))
+                                    Text(photo.type.label, color = TapeTextMuted, style = tabularBody)
+                                }
                             }
                         }
                     }

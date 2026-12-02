@@ -10,6 +10,11 @@ object Routes {
     const val COMPARE = "compare"
     const val PHOTO_VIEWER = "viewer/{photoId}"
 
+    const val ANALYTICS = "analytics"
+    const val PHOTO_PROGRESS = "photo_progress"
+    const val CALC_RECOMP = "calc_recomp"
+    const val STRENGTH_EDIT = "strength/edit/{strengthId}"
+
     const val CALC_FFMI = "calc_ffmi"
     const val CALC_CALORIES = "calc_calories"
     const val CALC_ONERM = "calc_onerm"
@@ -23,5 +28,5 @@ object Routes {
     fun edit(recordId: Long) = "edit/$recordId"
     fun detail(recordId: Long) = "detail/$recordId"
     fun viewer(photoId: Long) = "viewer/$photoId"
+    fun strengthEdit(strengthId: Long) = "strength/edit/$strengthId"
 }
-

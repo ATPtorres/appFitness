@@ -31,6 +31,7 @@ import androidx.navigation.navArgument
 import com.tapelog.app.TapelogApp
 import com.tapelog.app.core.TapeBg
 import com.tapelog.app.core.TapeSurface
+import com.tapelog.app.ui.analytics.AnalyticsScreen
 import com.tapelog.app.ui.calc.CaloriesCalcScreen
 import com.tapelog.app.ui.calc.FfmiCalcScreen
 import com.tapelog.app.ui.calc.MiscCalcScreen
@@ -43,7 +44,10 @@ import com.tapelog.app.ui.detail.DetailScreen
 import com.tapelog.app.ui.edit.RecordEditScreen
 import com.tapelog.app.ui.gallery.PhotoViewerScreen
 import com.tapelog.app.ui.history.HistoryScreen
+import com.tapelog.app.ui.photos.PhotoProgressScreen
+import com.tapelog.app.ui.recomp.RecompositionScreen
 import com.tapelog.app.ui.settings.SettingsScreen
+import com.tapelog.app.ui.strength.StrengthRecordEditScreen
 import com.tapelog.app.ui.strength.StrengthRecordsScreen
 import com.tapelog.app.ui.workout.WorkoutViewModel
 import com.tapelog.app.ui.workout.WorkoutViewModelFactory
@@ -101,6 +105,8 @@ fun AppNavHost() {
                     onOpenHistory = { navController.navigate(Routes.HISTORY) },
                     onOpenCompare = { navController.navigate(Routes.COMPARE) },
                     onOpenStrength = { navController.navigate(Routes.STRENGTH) },
+                    onOpenAnalytics = { navController.navigate(Routes.ANALYTICS) },
+                    onOpenPhotoProgress = { navController.navigate(Routes.PHOTO_PROGRESS) },
                     onOpenCalc = { navController.navigate(it) },
                     onOpenDetail = { navController.navigate(Routes.detail(it)) },
                     onOpenPhoto = { navController.navigate(Routes.viewer(it)) },
@@ -113,7 +119,11 @@ fun AppNavHost() {
                 )
             }
             composable(Routes.STRENGTH) {
-                StrengthRecordsScreen(onBack = { navController.popBackStack() })
+                StrengthRecordsScreen(
+                    onBack = { navController.popBackStack() },
+                    onCreate = { navController.navigate(Routes.strengthEdit(0)) },
+                    onEdit = { navController.navigate(Routes.strengthEdit(it)) },
+                )
             }
             composable(Routes.WORKOUTS) {
                 val workoutViewModel: WorkoutViewModel = viewModel(
@@ -127,6 +137,15 @@ fun AppNavHost() {
             composable(Routes.SETTINGS) { SettingsScreen() }
             composable(Routes.COMPARE) {
                 CompareScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenPhoto = { navController.navigate(Routes.viewer(it)) },
+                )
+            }
+            composable(Routes.ANALYTICS) {
+                AnalyticsScreen(onBack = { navController.popBackStack() })
+            }
+            composable(Routes.PHOTO_PROGRESS) {
+                PhotoProgressScreen(
                     onBack = { navController.popBackStack() },
                     onOpenPhoto = { navController.navigate(Routes.viewer(it)) },
                 )
@@ -162,6 +181,16 @@ fun AppNavHost() {
                     onBack = { navController.popBackStack() },
                 )
             }
+            composable(
+                route = Routes.STRENGTH_EDIT,
+                arguments = listOf(navArgument("strengthId") { type = NavType.LongType; defaultValue = 0L }),
+            ) { entry ->
+                StrengthRecordEditScreen(
+                    recordId = entry.arguments?.getLong("strengthId") ?: 0L,
+                    onSaved = { navController.popBackStack() },
+                    onBack = { navController.popBackStack() },
+                )
+            }
             composable(Routes.CALC_FFMI) { FfmiCalcScreen { navController.popBackStack() } }
             composable(Routes.CALC_CALORIES) { CaloriesCalcScreen { navController.popBackStack() } }
             composable(Routes.CALC_ONERM) { OneRmCalcScreen { navController.popBackStack() } }
@@ -172,8 +201,10 @@ fun AppNavHost() {
                     onOpenPhoto = { navController.navigate(Routes.viewer(it)) },
                 )
             }
+            composable(Routes.CALC_RECOMP) {
+                RecompositionScreen(onBack = { navController.popBackStack() })
+            }
             composable(Routes.CALC_MISC) { MiscCalcScreen { navController.popBackStack() } }
         }
     }
 }
-

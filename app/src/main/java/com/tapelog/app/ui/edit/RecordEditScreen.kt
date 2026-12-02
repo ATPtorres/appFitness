@@ -1,12 +1,14 @@
 package com.tapelog.app.ui.edit
 
 import android.Manifest
-import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,20 +19,21 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -40,19 +43,17 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tapelog.app.TapelogApp
 import com.tapelog.app.core.Format
 import com.tapelog.app.core.TapeRed
+import com.tapelog.app.core.TapeSurfaceVariant
 import com.tapelog.app.core.TapeText
 import com.tapelog.app.core.TapeTextMuted
-import com.tapelog.app.core.fromKg
 import com.tapelog.app.core.tabularBody
-import com.tapelog.app.core.toKg
+import com.tapelog.app.data.PendingPhoto
 import com.tapelog.app.data.local.MeasurementRecordEntity
 import com.tapelog.app.data.local.RecordPhotoEntity
 import com.tapelog.app.domain.calc.BodyComposition
 import com.tapelog.app.domain.calc.NavyBodyFat
-import com.tapelog.app.domain.calc.OneRm
-import com.tapelog.app.domain.model.Lift
+import com.tapelog.app.domain.model.PhotoType
 import com.tapelog.app.domain.model.Profile
-import com.tapelog.app.domain.model.WeightUnit
 import com.tapelog.app.ui.common.NumField
 import com.tapelog.app.ui.common.PhotoThumb
 import com.tapelog.app.ui.common.PrimaryButton
@@ -62,15 +63,6 @@ import com.tapelog.app.ui.common.SectionCard
 import com.tapelog.app.ui.common.parseDouble
 import kotlinx.coroutines.launch
 import java.io.File
-
-private enum class LiftMode { MANUAL, BY_REPS }
-
-private data class LiftState(
-    val mode: LiftMode,
-    val manual: String,
-    val weight: String,
-    val reps: String,
-)
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -101,15 +93,13 @@ fun RecordEditScreen(
 
     var existingPhotos by remember { mutableStateOf<List<RecordPhotoEntity>>(emptyList()) }
     var pendingPhotos by remember { mutableStateOf<List<String>>(emptyList()) }
+    var existingPhotoTypes by remember { mutableStateOf<Map<Long, PhotoType>>(emptyMap()) }
+    var pendingPhotoTypes by remember { mutableStateOf<Map<String, PhotoType>>(emptyMap()) }
     var removedPhotoIds by remember { mutableStateOf<List<Long>>(emptyList()) }
     var error by remember { mutableStateOf("") }
     var showDatePicker by remember { mutableStateOf(false) }
-    var basicsExpanded by remember { mutableStateOf(false) }
-
-    // Estado por básico: modo + entradas
-    var squat by remember { mutableStateOf(LiftState(LiftMode.MANUAL, "", "", "")) }
-    var bench by remember { mutableStateOf(LiftState(LiftMode.MANUAL, "", "", "")) }
-    var deadlift by remember { mutableStateOf(LiftState(LiftMode.MANUAL, "", "", "")) }
+    var classifyExistingId by remember { mutableStateOf<Long?>(null) }
+    var classifyPendingPath by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(profile.heightCm) {
         if (recordId == 0L && height.isBlank()) {
@@ -136,13 +126,7 @@ fun RecordEditScreen(
             manualPgc = r.bodyFatPctManual?.let { Format.num(it) } ?: ""
             note = r.note
             existingPhotos = rwp.photos
-            fun liftState(valueKg: Double?): LiftState {
-                if (valueKg == null) return LiftState(LiftMode.MANUAL, "", "", "")
-                return LiftState(LiftMode.MANUAL, Format.num(valueKg.fromKg(profile.preferredUnit)), "", "")
-            }
-            squat = liftState(r.squat1rmKg)
-            bench = liftState(r.bench1rmKg)
-            deadlift = liftState(r.deadlift1rmKg)
+            existingPhotoTypes = rwp.photos.associate { it.id to it.type }
         }
     }
 
@@ -202,7 +186,7 @@ fun RecordEditScreen(
         ) {
             item {
                 SectionCard(title = "Fecha y nota") {
-                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(Format.dateTime(timestamp), style = tabularBody, color = TapeText, modifier = Modifier.weight(1f))
                         TextButton(onClick = { showDatePicker = true }) { Text("Cambiar fecha") }
                     }
@@ -228,15 +212,15 @@ fun RecordEditScreen(
                         "Muslo" to thigh, "Pantorrilla" to calf,
                     )
                     val setters = mapOf(
-                        "Cuello" to { v: String -> neck = v }, "Cintura" to { v -> waist = v },
-                        "Cadera" to { v -> hips = v }, "Pecho" to { v -> chest = v },
-                        "Bajo pecho" to { v -> underbust = v }, "Brazo" to { v -> arm = v },
-                        "Antebrazo" to { v -> forearm = v }, "Muslo" to { v -> thigh = v },
-                        "Pantorrilla" to { v -> calf = v },
+                        "Cuello" to { v: String -> neck = v }, "Cintura" to { v: String -> waist = v },
+                        "Cadera" to { v: String -> hips = v }, "Pecho" to { v: String -> chest = v },
+                        "Bajo pecho" to { v: String -> underbust = v }, "Brazo" to { v: String -> arm = v },
+                        "Antebrazo" to { v: String -> forearm = v }, "Muslo" to { v: String -> thigh = v },
+                        "Pantorrilla" to { v: String -> calf = v },
                     )
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         fields.forEach { (label, value) ->
-                            NumField(label, value, setters[label]!!, unit = "cm", modifier = Modifier.width(150.dp))
+                            NumField(label, value, setters.getValue(label), unit = "cm", modifier = Modifier.width(150.dp))
                         }
                     }
                 }
@@ -262,37 +246,52 @@ fun RecordEditScreen(
 
             item {
                 SectionCard(title = "Strength Records") {
-                    Text("Los récords de banca, sentadilla y peso muerto se registran por separado para mantener este registro enfocado en tu cuerpo.", color = TapeTextMuted, style = tabularBody)
+                    Text(
+                        "Los récords de banca, sentadilla y peso muerto se registran por separado para mantener este registro enfocado en tu cuerpo.",
+                        color = TapeTextMuted,
+                        style = tabularBody,
+                    )
                 }
             }
 
             item {
                 SectionCard(title = "Fotos del registro") {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        existingPhotos.forEach { photo ->
-                            PhotoThumb(
-                                filePath = photo.relativePath,
-                                onClick = { },
-                                onDelete = {
-                                    existingPhotos = existingPhotos.filterNot { it.id == photo.id }
-                                    removedPhotoIds = removedPhotoIds + photo.id
-                                },
-                                modifier = Modifier.size(84.dp),
-                            )
+                    if (existingPhotos.isEmpty() && pendingPhotos.isEmpty()) {
+                        Text("Aún no hay fotos en este registro.", style = tabularBody, color = TapeTextMuted)
+                        Spacer(Modifier.height(10.dp))
+                    } else {
+                        Text("Toca una foto para clasificarla como frente, perfil o espalda.", style = tabularBody, color = TapeTextMuted)
+                        Spacer(Modifier.height(8.dp))
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            existingPhotos.forEach { photo ->
+                                val type = existingPhotoTypes[photo.id] ?: PhotoType.UNKNOWN
+                                PhotoWithType(
+                                    filePath = photo.relativePath,
+                                    type = type,
+                                    onClick = { classifyExistingId = photo.id },
+                                    onDelete = {
+                                        existingPhotos = existingPhotos.filterNot { it.id == photo.id }
+                                        existingPhotoTypes = existingPhotoTypes - photo.id
+                                        removedPhotoIds = removedPhotoIds + photo.id
+                                    },
+                                )
+                            }
+                            pendingPhotos.forEach { rel ->
+                                val type = pendingPhotoTypes[rel] ?: PhotoType.UNKNOWN
+                                PhotoWithType(
+                                    filePath = rel,
+                                    type = type,
+                                    onClick = { classifyPendingPath = rel },
+                                    onDelete = {
+                                        container.photoManager.delete(rel)
+                                        pendingPhotos = pendingPhotos - rel
+                                        pendingPhotoTypes = pendingPhotoTypes - rel
+                                    },
+                                )
+                            }
                         }
-                        pendingPhotos.forEach { rel ->
-                            PhotoThumb(
-                                filePath = rel,
-                                onClick = { },
-                                onDelete = {
-                                    container.photoManager.delete(rel)
-                                    pendingPhotos = pendingPhotos - rel
-                                },
-                                modifier = Modifier.size(84.dp),
-                            )
-                        }
+                        Spacer(Modifier.height(10.dp))
                     }
-                    Spacer(Modifier.height(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         RowButton(text = "Cámara", onClick = { launchCamera() }, modifier = Modifier.weight(1f))
                         RowButton(text = "Galería", onClick = { galleryLauncher.launch("image/*") }, modifier = Modifier.weight(1f))
@@ -306,33 +305,16 @@ fun RecordEditScreen(
                     text = "Guardar registro",
                     onClick = {
                         val anyData = listOf(
-                            weight.parseDouble(), height.parseDouble(), neck.parseDouble(), waist.parseDouble(), hips.parseDouble(),
-                            chest.parseDouble(), underbust.parseDouble(), arm.parseDouble(), forearm.parseDouble(),
-                            thigh.parseDouble(), calf.parseDouble(), manualPgc.parseDouble(),
-                            squat.manual.parseDouble(), squat.weight.parseDouble(), bench.manual.parseDouble(),
-                            bench.weight.parseDouble(), deadlift.manual.parseDouble(), deadlift.weight.parseDouble(),
+                            weight.parseDouble(), height.parseDouble(), neck.parseDouble(), waist.parseDouble(),
+                            hips.parseDouble(), chest.parseDouble(), underbust.parseDouble(), arm.parseDouble(),
+                            forearm.parseDouble(), thigh.parseDouble(), calf.parseDouble(), manualPgc.parseDouble(),
                         ).any { it != null }
                         if (!anyData && existingPhotos.isEmpty() && pendingPhotos.isEmpty()) {
                             error = "Registra al menos un dato o una foto antes de guardar."
                             return@PrimaryButton
                         }
-                        val liftStates = listOf(squat, bench, deadlift)
-                        val invalidLiftInput = liftStates.any { state ->
-                            when (state.mode) {
-                                LiftMode.MANUAL -> state.manual.isNotBlank() &&
-                                    (state.manual.parseDouble()?.let { it.isFinite() && it > 0.0 } != true)
-                                LiftMode.BY_REPS -> (state.weight.isNotBlank() || state.reps.isNotBlank()) &&
-                                    (state.weight.parseDouble()?.let { it.isFinite() && it > 0.0 } != true ||
-                                        state.reps.toIntOrNull()?.let { it in 1..15 } != true)
-                            }
-                        }
-                        if (invalidLiftInput) {
-                            error = "Revisa los pesos y repeticiones de los ejercicios básicos."
-                            return@PrimaryButton
-                        }
                         val numericTexts = listOf(
-                            weight, height, neck, waist, hips, chest, underbust, arm, forearm, thigh, calf,
-                            manualPgc, squat.manual, squat.weight, bench.manual, bench.weight, deadlift.manual, deadlift.weight,
+                            weight, height, neck, waist, hips, chest, underbust, arm, forearm, thigh, calf, manualPgc,
                         )
                         if (numericTexts.any { it.isNotBlank() && it.parseDouble() == null }) {
                             error = "Corrige los campos numéricos antes de guardar."
@@ -355,7 +337,6 @@ fun RecordEditScreen(
                             error = "Revisa el peso, estatura, medidas y porcentaje de grasa."
                             return@PrimaryButton
                         }
-                        val unit = profile.preferredUnit
                         val rec = MeasurementRecordEntity(
                             id = recordId,
                             timestamp = timestamp,
@@ -378,8 +359,14 @@ fun RecordEditScreen(
                             bench1rmKg = null,
                             deadlift1rmKg = null,
                         )
+                        val pending = pendingPhotos.map { rel ->
+                            PendingPhoto(rel, pendingPhotoTypes[rel] ?: PhotoType.UNKNOWN)
+                        }
+                        val changedTypes = existingPhotoTypes.filter { (id, type) ->
+                            existingPhotos.firstOrNull { it.id == id }?.type != type
+                        }
                         scope.launch {
-                            container.repository.save(rec, pendingPhotos, removedPhotoIds)
+                            container.repository.save(rec, pending, removedPhotoIds, changedTypes)
                             onSaved()
                         }
                     },
@@ -403,44 +390,85 @@ fun RecordEditScreen(
                 androidx.compose.material3.DatePicker(state = dateState)
             }
         }
+
+        classifyExistingId?.let { photoId ->
+            PhotoTypeDialog(
+                current = existingPhotoTypes[photoId] ?: PhotoType.UNKNOWN,
+                onSelect = { type ->
+                    existingPhotoTypes = existingPhotoTypes + (photoId to type)
+                    classifyExistingId = null
+                },
+                onDismiss = { classifyExistingId = null },
+            )
+        }
+        classifyPendingPath?.let { path ->
+            PhotoTypeDialog(
+                current = pendingPhotoTypes[path] ?: PhotoType.UNKNOWN,
+                onSelect = { type ->
+                    pendingPhotoTypes = pendingPhotoTypes + (path to type)
+                    classifyPendingPath = null
+                },
+                onDismiss = { classifyPendingPath = null },
+            )
+        }
     }
 }
 
-private fun resolveLift(state: LiftState, unit: WeightUnit): Double? = when (state.mode) {
-    LiftMode.MANUAL -> state.manual.parseDouble()?.toKg(unit)
-    LiftMode.BY_REPS -> {
-        val w = state.weight.parseDouble()
-        val r = state.reps.toIntOrNull()
-        if (w != null && r != null && r in 1..15) OneRm.enteredToKg(w, r, unit) else null
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PhotoWithType(
+    filePath: String,
+    type: PhotoType,
+    onClick: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    Box(modifier = Modifier.size(96.dp)) {
+        PhotoThumb(
+            filePath = filePath,
+            onClick = onClick,
+            onDelete = onDelete,
+            modifier = Modifier.fillMaxSize(),
+        )
+        Text(
+            text = type.label,
+            style = MaterialTheme.typography.labelSmall,
+            color = TapeText,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .background(TapeSurfaceVariant.copy(alpha = 0.85f))
+                .padding(vertical = 3.dp)
+                .clickable { onClick() },
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        )
     }
 }
 
 @Composable
-private fun LiftEditor(lift: Lift, state: LiftState, onChange: (LiftState) -> Unit, unit: WeightUnit) {
-    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-        Text(lift.label, style = tabularBody, color = TapeText)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = state.mode == LiftMode.MANUAL, onClick = { onChange(state.copy(mode = LiftMode.MANUAL)) },
-                label = { Text("1RM manual") })
-            FilterChip(selected = state.mode == LiftMode.BY_REPS, onClick = { onChange(state.copy(mode = LiftMode.BY_REPS)) },
-                label = { Text("Por peso + reps") })
-        }
-        Spacer(Modifier.height(6.dp))
-        if (state.mode == LiftMode.MANUAL) {
-            NumField("1RM (${unit.label})", state.manual, { onChange(state.copy(manual = it)) }, unit = unit.label)
-        } else {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                NumField("Peso", state.weight, { onChange(state.copy(weight = it)) }, unit = unit.label, modifier = Modifier.weight(1f))
-                NumField("Reps (1-15)", state.reps, { onChange(state.copy(reps = it)) }, modifier = Modifier.weight(1f))
+private fun PhotoTypeDialog(
+    current: PhotoType,
+    onSelect: (PhotoType) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Clasificar foto") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                PhotoType.entries.forEach { option ->
+                    val selected = option == current
+                    TextButton(
+                        onClick = { onSelect(option) },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            if (selected) "✓ ${option.label}" else option.label,
+                            color = if (selected) TapeText else TapeTextMuted,
+                        )
+                    }
+                }
             }
-            val est = state.weight.parseDouble()?.let { w ->
-                state.reps.toIntOrNull()?.takeIf { r -> r in 1..15 }?.let { r -> OneRm.estimate(w, r) }
-            }
-            if (est != null) {
-                Text("1RM estimado: ${Format.num(est)} ${unit.label}", style = tabularBody, color = com.tapelog.app.core.TapeYellow)
-            }
-        }
-    }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Cerrar") } },
+    )
 }
-
-

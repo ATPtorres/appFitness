@@ -31,6 +31,7 @@ import com.tapelog.app.core.tabularBody
 import com.tapelog.app.domain.calc.BodyComposition
 import com.tapelog.app.domain.calc.NavyBodyFat
 import com.tapelog.app.domain.model.Profile
+import com.tapelog.app.ui.common.FfmiRankCard
 import com.tapelog.app.ui.common.NumField
 import com.tapelog.app.ui.common.RowButton
 import com.tapelog.app.ui.common.ScreenScaffold
@@ -120,10 +121,11 @@ fun FfmiCalcScreen(onBack: () -> Unit) {
                         ResultRow("Masa libre de grasa (FFM)", "${Format.num(comp.ffmKg)} kg")
                         ResultRow("FFMI sin normalizar (bruto)", Format.num(comp.ffmiRaw))
                         ResultRow("FFMI normalizado a 1.80 m", Format.num(comp.ffmiNormalized), accent = true)
-                        Spacer(Modifier.height(8.dp))
-                        Text(BodyComposition.ffmiReference(comp.ffmiNormalized), color = TapeTextMuted, style = tabularBody)
                     }
                 }
+            }
+            if (comp != null) {
+                item { FfmiRankCard(comp.ffmiNormalized) }
             }
         }
     }

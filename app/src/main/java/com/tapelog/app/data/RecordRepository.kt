@@ -4,8 +4,15 @@ import com.tapelog.app.data.local.MeasurementRecordEntity
 import com.tapelog.app.data.local.RecordPhotoEntity
 import com.tapelog.app.data.local.RecordWithPhotos
 import com.tapelog.app.data.local.RecordDao
+import com.tapelog.app.domain.model.PhotoType
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+
+/** Foto nueva pendiente de asociar a un registro, con su clasificación. */
+data class PendingPhoto(
+    val relativePath: String,
+    val photoType: PhotoType = PhotoType.UNKNOWN,
+)
 
 class RecordRepository(
     private val dao: RecordDao,
@@ -20,13 +27,15 @@ class RecordRepository(
 
     /**
      * Crea o actualiza un registro.
-     * @param pendingPhotos rutas relativas de fotos nuevas (carpeta pending) que mover al registro.
+     * @param pendingPhotos fotos nuevas (carpeta pending) que mover al registro.
      * @param photoIdsToDelete ids de fotos existentes que se eliminan junto con su archivo.
+     * @param photoTypes clasificación final de las fotos existentes que cambiaron de tipo.
      */
     suspend fun save(
         record: MeasurementRecordEntity,
-        pendingPhotos: List<String> = emptyList(),
+        pendingPhotos: List<PendingPhoto> = emptyList(),
         photoIdsToDelete: List<Long> = emptyList(),
+        photoTypes: Map<Long, PhotoType> = emptyMap(),
     ): Long {
         val recordId = if (record.id == 0L) {
             dao.insert(record)
@@ -34,9 +43,15 @@ class RecordRepository(
             dao.update(record)
             record.id
         }
-        for (rel in pendingPhotos) {
-            val finalRel = photoManager.movePendingToRecord(rel, recordId) ?: continue
-            dao.insertPhoto(RecordPhotoEntity(recordId = recordId, relativePath = finalRel))
+        for (pending in pendingPhotos) {
+            val finalRel = photoManager.movePendingToRecord(pending.relativePath, recordId) ?: continue
+            dao.insertPhoto(
+                RecordPhotoEntity(
+                    recordId = recordId,
+                    relativePath = finalRel,
+                    photoType = pending.photoType.name,
+                )
+            )
         }
         if (photoIdsToDelete.isNotEmpty()) {
             val existing = dao.photosFor(recordId)
@@ -45,8 +60,12 @@ class RecordRepository(
                 dao.deletePhoto(photo)
             }
         }
+        photoTypes.forEach { (photoId, type) -> dao.updatePhotoType(photoId, type.name) }
         return recordId
     }
+
+    suspend fun updatePhotoType(photoId: Long, photoType: PhotoType) =
+        dao.updatePhotoType(photoId, photoType.name)
 
     suspend fun delete(recordWithPhotos: RecordWithPhotos) {
         recordWithPhotos.photos.forEach { photoManager.delete(it.relativePath) }

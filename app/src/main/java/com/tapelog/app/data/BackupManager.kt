@@ -13,6 +13,9 @@ import com.tapelog.app.data.local.WorkoutRoutineEntity
 import com.tapelog.app.data.local.WorkoutRoutineExerciseEntity
 import com.tapelog.app.data.local.StrengthRecordDao
 import com.tapelog.app.data.local.StrengthRecordEntity
+import com.tapelog.app.domain.StrengthStats
+import com.tapelog.app.domain.calc.BodyComposition
+import com.tapelog.app.domain.model.PhotoType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -51,7 +54,12 @@ data class RecordDto(
 )
 
 @Serializable
-data class PhotoDto(val recordId: Long, val fileName: String, val createdAt: Long)
+data class PhotoDto(
+    val recordId: Long,
+    val fileName: String,
+    val createdAt: Long,
+    val photoType: String = PhotoType.UNKNOWN.name,
+)
 
 @Serializable
 data class StrengthRecordDto(val id: Long, val timestamp: Long, val squat1rmKg: Double? = null, val bench1rmKg: Double? = null, val deadlift1rmKg: Double? = null, val note: String = "")
@@ -76,7 +84,8 @@ data class WorkoutRoutineExerciseDto(val id: Long, val routineId: Long, val exer
 
 @Serializable
 data class BackupDto(
-    val version: Int = 4,
+    /** Versión 5: tipo de foto. Se aceptan respaldos desde la versión 1. */
+    val version: Int = 5,
     val exportedAt: Long,
     val records: List<RecordDto>,
     val photos: List<PhotoDto>,
@@ -92,6 +101,8 @@ data class BackupDto(
 /**
  * Respaldo completo offline: ZIP con backup.json + imágenes de la carpeta photos/.
  * La importación restaura todos los registros y fotos (reemplaza el contenido actual).
+ * Los respaldos anteriores a la versión 5 (sin tipo de foto) siguen siendo válidos;
+ * las fotos se restauran como "Sin clasificar".
  */
 class BackupManager(
     private val dao: RecordDao,
@@ -120,7 +131,7 @@ class BackupManager(
             exportedAt = System.currentTimeMillis(),
             records = records.map { it.toDto() },
             photos = photoFiles.map { (photo, _) ->
-                PhotoDto(photo.recordId, photo.relativePath.substringAfterLast('/'), photo.createdAt)
+                PhotoDto(photo.recordId, photo.relativePath.substringAfterLast('/'), photo.createdAt, photo.photoType)
             },
             exercises = workoutRepository.allExercisesForBackup().map {
                 ExerciseDto(it.id, it.name, it.primaryMuscle, it.notes, it.isArchived, it.createdAt)
@@ -206,7 +217,7 @@ class BackupManager(
         }
         require(manifest.size() > 0) { "El archivo no contiene backup.json." }
         val dto = json.decodeFromString(BackupDto.serializer(), manifest.toByteArray().decodeToString())
-        require(dto.version in 1..4) { "Versión de respaldo no compatible: ${dto.version}." }
+        require(dto.version in 1..5) { "Versión de respaldo no compatible: ${dto.version}." }
         require(dto.records.size <= 2000) { "Demasiados registros." }
         require(dto.photos.size <= 2000) { "Demasiadas fotografías." }
         val ids = dto.records.map { it.id }
@@ -219,6 +230,8 @@ class BackupManager(
                 '/' !in photo.fileName && '\\' !in photo.fileName &&
                 photo.fileName.matches(Regex("^[A-Za-z0-9._-]+$"))
         }) { "Referencias de fotografías inválidas." }
+        val allowedPhotoTypes = PhotoType.entries.map { it.name }.toSet()
+        require(dto.photos.all { it.photoType in allowedPhotoTypes }) { "Tipo de fotografía no válido en el respaldo." }
         require(dto.photos.all { photo ->
             images.containsKey("photos/${photo.recordId}/${photo.fileName}")
         }) { "Faltan imágenes declaradas en el respaldo." }
@@ -251,6 +264,14 @@ class BackupManager(
             }) { "El respaldo contiene series inválidas." }
         }
 
+        val strengthIds = dto.strengthRecords.map { it.id }
+        require(strengthIds.all { it > 0 } && strengthIds.toSet().size == strengthIds.size) { "IDs de fuerza inválidos o duplicados." }
+        require(dto.strengthRecords.all { record ->
+            record.timestamp > 0 && record.note.length <= 500 &&
+                listOf(record.squat1rmKg, record.bench1rmKg, record.deadlift1rmKg)
+                    .filterNotNull().all { it.isFinite() && it > 0.0 && it <= 1000.0 }
+        }) { "El respaldo contiene registros de fuerza inválidos." }
+
         dto.records.forEach { record ->
             val numbers = listOf(
                 record.weightKg, record.heightCm, record.neckCm, record.waistCm, record.hipsCm,
@@ -277,11 +298,17 @@ class BackupManager(
                     recordId = photo.recordId,
                     relativePath = relative,
                     createdAt = photo.createdAt,
+                    photoType = PhotoType.fromStorage(photo.photoType).name,
                 )
             }
             dao.replaceAll(dto.records.map { it.toEntity() }, restored)
             strengthDao.clearAll()
-            strengthDao.insertRecords(dto.strengthRecords.map { StrengthRecordEntity(it.id, it.timestamp, it.squat1rmKg, it.bench1rmKg, it.deadlift1rmKg, it.note) })
+            val restoredStrength = if (dto.strengthRecords.isNotEmpty()) {
+                dto.strengthRecords.map { StrengthRecordEntity(it.id, it.timestamp, it.squat1rmKg, it.bench1rmKg, it.deadlift1rmKg, it.note) }
+            } else {
+                legacyStrengthFromRecords(dto.records)
+            }
+            if (restoredStrength.isNotEmpty()) strengthDao.insertRecords(restoredStrength)
             if (dto.version >= 2) {
                 workoutRepository.restoreWorkoutData(
                     exercises = dto.exercises.map {
@@ -336,19 +363,22 @@ class BackupManager(
         photoManager.deleteAllExcept(created)
     }
 
-    /** Exportación plana de registros a CSV (sin fotos). */
+    /** Exportación plana de registros corporales a CSV (sin fotos ni fuerza). */
     suspend fun exportCsv(uri: Uri) = withContext(Dispatchers.IO) {
         val records = dao.allRecordsAsc()
         val header = listOf(
             "id", "timestamp", "fecha", "weightKg", "neckCm", "waistCm", "hipsCm", "chestCm",
             "underbustCm", "armCm", "forearmCm", "thighCm", "calfCm", "pgcManual", "pgcComputed",
-            "squat1rmKg", "bench1rmKg", "deadlift1rmKg", "note",
+            "ffmiNormalizado", "squat1rmKg", "bench1rmKg", "deadlift1rmKg", "note",
         ).joinToString(",")
         val lines = records.map { r ->
+            val ffmi = if (r.weightKg != null && r.effectivePgc != null && r.heightCm != null && r.heightCm > 0.0) {
+                BodyComposition.compute(r.weightKg, r.effectivePgc!!, r.heightCm).ffmiNormalized
+            } else null
             listOf(
                 r.id, r.timestamp, FormatDate.iso(r.timestamp), r.weightKg, r.neckCm, r.waistCm,
                 r.hipsCm, r.chestCm, r.underbustCm, r.armCm, r.forearmCm, r.thighCm, r.calfCm,
-                r.bodyFatPctManual, r.bodyFatPctComputed, r.squat1rmKg, r.bench1rmKg, r.deadlift1rmKg,
+                r.bodyFatPctManual, r.bodyFatPctComputed, ffmi, r.squat1rmKg, r.bench1rmKg, r.deadlift1rmKg,
                 "\"${r.note.replace("\"", "\"\"")}\"",
             ).joinToString(",")
         }
@@ -358,6 +388,39 @@ class BackupManager(
             (listOf(header) + lines).joinToString("\n").byteInputStream().copyTo(out)
         }
     }
+
+    /** Exportación plana de Strength Records a CSV. */
+    suspend fun exportStrengthCsv(uri: Uri) = withContext(Dispatchers.IO) {
+        val records = strengthDao.allRecords()
+        val header = listOf(
+            "id", "timestamp", "fecha", "squat1rmKg", "bench1rmKg", "deadlift1rmKg", "sbdTotalKg", "note",
+        ).joinToString(",")
+        val lines = records.map { r ->
+            listOf(
+                r.id, r.timestamp, FormatDate.iso(r.timestamp), r.squat1rmKg, r.bench1rmKg, r.deadlift1rmKg,
+                StrengthStats.sbdTotalKg(r),
+                "\"${r.note.replace("\"", "\"\"")}\"",
+            ).joinToString(",")
+        }
+        val output = context.contentResolver.openOutputStream(uri)
+            ?: error("No se pudo abrir el destino del CSV de fuerza.")
+        output.use { out ->
+            (listOf(header) + lines).joinToString("\n").byteInputStream().copyTo(out)
+        }
+    }
+
+    /** Respaldos previos a la separación: los 1RM vivían en el registro corporal. */
+    private fun legacyStrengthFromRecords(records: List<RecordDto>): List<StrengthRecordEntity> =
+        records.filter { it.squat1rmKg != null || it.bench1rmKg != null || it.deadlift1rmKg != null }
+            .map {
+                StrengthRecordEntity(
+                    timestamp = it.timestamp,
+                    squat1rmKg = it.squat1rmKg,
+                    bench1rmKg = it.bench1rmKg,
+                    deadlift1rmKg = it.deadlift1rmKg,
+                    note = "Migrado desde Body Records",
+                )
+            }
 
     private fun MeasurementRecordEntity.toDto() = RecordDto(
         id = id, timestamp = timestamp, weightKg = weightKg, heightCm = heightCm,
@@ -381,4 +444,3 @@ class BackupManager(
         fun iso(ms: Long): String = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US).format(java.util.Date(ms))
     }
 }
-

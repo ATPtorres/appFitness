@@ -2,6 +2,7 @@ package com.tapelog.app.data
 
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BackupManifestTest {
@@ -29,10 +30,12 @@ class BackupManifestTest {
         assertEquals(original.version, decoded.version)
         assertEquals(original.records, decoded.records)
         assertEquals(original.photos, decoded.photos)
+        assertEquals("UNKNOWN", decoded.photos.single().photoType)
     }
     @Test
     fun versionFourBackupRoundTripsWorkoutData() {
         val original = BackupDto(
+            version = 4,
             exportedAt = 123456L,
             records = emptyList(),
             photos = emptyList(),
@@ -54,6 +57,45 @@ class BackupManifestTest {
         assertEquals(original.workoutSets, decoded.workoutSets)
         assertEquals(original.workoutRoutines, decoded.workoutRoutines)
         assertEquals(original.routineExercises, decoded.routineExercises)
+    }
+
+    @Test
+    fun versionFiveBackupRoundTripsPhotoTypesAndStrengthRecords() {
+        val original = BackupDto(
+            exportedAt = 123456L,
+            records = listOf(RecordDto(id = 1L, timestamp = 100L, weightKg = 80.0)),
+            photos = listOf(
+                PhotoDto(recordId = 1L, fileName = "front.jpg", createdAt = 110L, photoType = "FRONT"),
+            ),
+            strengthRecords = listOf(
+                StrengthRecordDto(id = 2L, timestamp = 120L, squat1rmKg = 120.0, bench1rmKg = 90.0, deadlift1rmKg = 150.0),
+            ),
+        )
+        val json = Json { ignoreUnknownKeys = true }
+        val decoded = json.decodeFromString(BackupDto.serializer(), json.encodeToString(BackupDto.serializer(), original))
+
+        assertEquals(5, decoded.version)
+        assertEquals("FRONT", decoded.photos.single().photoType)
+        assertEquals(1, decoded.strengthRecords.size)
+        assertEquals(360.0, decoded.strengthRecords.single().squat1rmKg!! + decoded.strengthRecords.single().bench1rmKg!! + decoded.strengthRecords.single().deadlift1rmKg!!, 0.0001)
+    }
+
+    @Test
+    fun legacyBackupWithoutStrengthRecordsKeepsLiftsInRecord() {
+        val json = Json { ignoreUnknownKeys = true }
+        val legacy = """
+            {
+              "version": 3,
+              "exportedAt": 1000,
+              "records": [{"id": 1, "timestamp": 900, "weightKg": 80.0, "bench1rmKg": 90.0, "squat1rmKg": 110.0, "deadlift1rmKg": 140.0}],
+              "photos": []
+            }
+        """.trimIndent()
+        val decoded = json.decodeFromString(BackupDto.serializer(), legacy)
+
+        assertEquals(3, decoded.version)
+        assertTrue(decoded.strengthRecords.isEmpty())
+        assertEquals(90.0, decoded.records.single().bench1rmKg!!, 0.0001)
     }
 
 }

@@ -19,8 +19,8 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         WorkoutRoutineExerciseEntity::class,
         StrengthRecordEntity::class,
     ],
-    version = 5,
-    exportSchema = false,
+    version = 6,
+    exportSchema = true,
 )
 abstract class TapelogDatabase : RoomDatabase() {
     abstract fun recordDao(): RecordDao
@@ -29,7 +29,7 @@ abstract class TapelogDatabase : RoomDatabase() {
     abstract fun strengthRecordDao(): StrengthRecordDao
 
     companion object {
-        private val MIGRATION_1_2 = object : Migration(1, 2) {
+        internal val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("""
                     CREATE TABLE IF NOT EXISTS workout_exercises (
@@ -88,7 +88,7 @@ abstract class TapelogDatabase : RoomDatabase() {
             }
         }
 
-        private val MIGRATION_2_3 = object : Migration(2, 3) {
+        internal val MIGRATION_2_3 = object : Migration(2, 3) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE session_exercises ADD COLUMN supersetGroupId TEXT")
                 db.execSQL("ALTER TABLE workout_sets ADD COLUMN setType TEXT NOT NULL DEFAULT 'EFFECTIVE'")
@@ -122,7 +122,7 @@ abstract class TapelogDatabase : RoomDatabase() {
             }
         }
 
-        private val MIGRATION_3_4 = object : Migration(3, 4) {
+        internal val MIGRATION_3_4 = object : Migration(3, 4) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE workout_sessions ADD COLUMN pausedAt INTEGER")
                 db.execSQL("ALTER TABLE workout_sessions ADD COLUMN totalPausedMillis INTEGER NOT NULL DEFAULT 0")
@@ -132,7 +132,7 @@ abstract class TapelogDatabase : RoomDatabase() {
             }
         }
 
-        private val MIGRATION_4_5 = object : Migration(4, 5) {
+        internal val MIGRATION_4_5 = object : Migration(4, 5) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("""
                     CREATE TABLE IF NOT EXISTS strength_records (
@@ -154,6 +154,13 @@ abstract class TapelogDatabase : RoomDatabase() {
             }
         }
 
+        /** Añade el tipo de foto. Las fotos existentes quedan como UNKNOWN. */
+        internal val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE photos ADD COLUMN photoType TEXT NOT NULL DEFAULT 'UNKNOWN'")
+            }
+        }
+
         @Volatile private var INSTANCE: TapelogDatabase? = null
 
         fun get(context: Context): TapelogDatabase =
@@ -163,10 +170,9 @@ abstract class TapelogDatabase : RoomDatabase() {
                     TapelogDatabase::class.java,
                     "tapelog.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                     .build()
                     .also { INSTANCE = it }
             }
     }
 }
-

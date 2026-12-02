@@ -50,6 +50,9 @@ interface RecordDao {
     @Delete
     suspend fun deletePhoto(photo: RecordPhotoEntity)
 
+    @Query("UPDATE photos SET photoType = :photoType WHERE id = :photoId")
+    suspend fun updatePhotoType(photoId: Long, photoType: String)
+
     @Query("DELETE FROM photos WHERE recordId = :recordId")
     suspend fun deletePhotosFor(recordId: Long)
 
@@ -79,6 +82,9 @@ interface StrengthRecordDao {
     @Query("SELECT * FROM strength_records ORDER BY timestamp DESC")
     fun observeAll(): Flow<List<StrengthRecordEntity>>
 
+    @Query("SELECT * FROM strength_records WHERE id = :id")
+    suspend fun get(id: Long): StrengthRecordEntity?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(record: StrengthRecordEntity): Long
 
@@ -97,4 +103,3 @@ interface StrengthRecordDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertRecords(records: List<StrengthRecordEntity>)
 }
-
