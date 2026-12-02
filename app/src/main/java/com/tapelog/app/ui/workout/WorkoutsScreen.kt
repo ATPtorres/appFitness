@@ -44,6 +44,11 @@ fun WorkoutsScreen(viewModel: WorkoutViewModel) {
     var showAddExercise by remember { mutableStateOf(false) }
     var showCreateRoutine by remember { mutableStateOf(false) }
     var newRoutineName by remember { mutableStateOf("") }
+    var routineTarget by remember { mutableStateOf<Pair<Long, Long>?>(null) }
+    var routineSets by remember { mutableStateOf("3") }
+    var routineReps by remember { mutableStateOf("8-12") }
+    var routineWeight by remember { mutableStateOf("") }
+    var routineRest by remember { mutableStateOf("90") }
 
     ScreenScaffold(title = "Entrenamientos") { padding ->
         LazyColumn(
@@ -81,7 +86,7 @@ fun WorkoutsScreen(viewModel: WorkoutViewModel) {
                                 }
                                 Text("Añadir ejercicio:")
                                 state.exercises.forEach { exercise ->
-                                    TextButton(onClick = { viewModel.addExerciseToRoutine(routine.routine.id, exercise.id) }) {
+                                    TextButton(onClick = { routineTarget = routine.routine.id to exercise.id }) {
                                         Text("+ ${exercise.name}")
                                     }
                                 }
@@ -189,6 +194,33 @@ fun WorkoutsScreen(viewModel: WorkoutViewModel) {
                 }, enabled = newRoutineName.isNotBlank()) { Text("Crear") }
             },
             dismissButton = { TextButton(onClick = { showCreateRoutine = false }) { Text("Cancelar") } },
+        )
+    }
+    if (routineTarget != null) {
+        AlertDialog(
+            onDismissRequest = { routineTarget = null },
+            title = { Text("Configurar ejercicio de rutina") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(routineSets, { routineSets = it }, label = { Text("Series") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
+                    OutlinedTextField(routineReps, { routineReps = it }, label = { Text("Repeticiones objetivo") }, singleLine = true)
+                    OutlinedTextField(routineWeight, { routineWeight = it }, label = { Text("Peso sugerido (${state.preferredUnit.name}) · opcional") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
+                    OutlinedTextField(routineRest, { routineRest = it }, label = { Text("Descanso (segundos)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val target = routineTarget!!
+                    viewModel.addExerciseToRoutine(target.first, target.second, routineSets.toIntOrNull() ?: 3,
+                        routineReps, routineWeight.replace(',', '.').toDoubleOrNull(), state.preferredUnit.name,
+                        routineRest.toIntOrNull() ?: 90)
+                    routineTarget = null
+                    routineSets = "3"; routineReps = "8-12"; routineWeight = ""; routineRest = "90"
+                }, enabled = (routineSets.toIntOrNull() ?: 0) in 1..20 && routineReps.isNotBlank() &&
+                    (routineRest.toIntOrNull() ?: -1) in 0..3600 &&
+                    (routineWeight.isBlank() || (routineWeight.replace(',', '.').toDoubleOrNull()?.let { it >= 0.0 } == true))) { Text("Añadir") }
+            },
+            dismissButton = { TextButton(onClick = { routineTarget = null }) { Text("Cancelar") } },
         )
     }
     if (showCreateExercise) {
