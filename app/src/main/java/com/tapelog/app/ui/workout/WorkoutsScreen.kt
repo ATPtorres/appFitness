@@ -19,6 +19,17 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
+import kotlinx.coroutines.delay
+import com.tapelog.app.domain.WorkoutTimerMath
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -40,6 +51,23 @@ import java.util.Locale
 @Composable
 fun WorkoutsScreen(viewModel: WorkoutViewModel) {
     val state by viewModel.state.collectAsState()
+    val context = LocalContext.current
+    var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var notificationsGranted by remember {
+        mutableStateOf(
+            Build.VERSION.SDK_INT < 33 ||
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        )
+    }
+    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        notificationsGranted = it
+    }
+    LaunchedEffect(state.activeSession?.id) {
+        while (state.activeSession != null) {
+            nowMillis = System.currentTimeMillis()
+            delay(1000L)
+        }
+    }
     var showCreateExercise by remember { mutableStateOf(false) }
     var showAddExercise by remember { mutableStateOf(false) }
     var showCreateRoutine by remember { mutableStateOf(false) }
@@ -143,12 +171,45 @@ fun WorkoutsScreen(viewModel: WorkoutViewModel) {
             } else {
                 item {
                     SectionCard(title = "Sesión en curso") {
-                        Text("Iniciada: " + SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(state.activeSession!!.startedAt)))
+                        val active = state.activeSession!!
+                        Text("Iniciada: " + SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(active.startedAt)))
+                        Text(
+                            "Tiempo de sesión: " + formatTimer(WorkoutTimerMath.sessionElapsedMillis(active, nowMillis)),
+                            style = androidx.compose.material3.MaterialTheme.typography.headlineSmall,
+                        )
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Unidad: " + state.activeSession!!.unit)
+                            Text("Unidad: " + active.unit)
                             TextButton(onClick = viewModel::changeUnit) {
-                                Text("Cambiar a " + if (state.activeSession!!.unit == "KG") "lb" else "kg")
+                                Text("Cambiar a " + if (active.unit == "KG") "lb" else "kg")
                             }
+                        }
+                        Button(
+                            onClick = if (active.pausedAt == null) viewModel::pauseSession else viewModel::resumeSession,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text(if (active.pausedAt == null) "Pausar entrenamiento" else "Reanudar entrenamiento") }
+                        if (active.restEndAt != null || active.restRemainingMillis != null) {
+                            val remaining = WorkoutTimerMath.restRemainingMillis(active, nowMillis)
+                            SectionCard(title = "Descanso") {
+                                Text(
+                                    if (remaining > 0L) formatTimer(remaining) else "Descanso terminado",
+                                    style = androidx.compose.material3.MaterialTheme.typography.headlineMedium,
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    OutlinedButton(onClick = { viewModel.adjustRest(-15) }) { Text("-15 s") }
+                                    OutlinedButton(onClick = { viewModel.adjustRest(15) }) { Text("+15 s") }
+                                    TextButton(onClick = if (active.restEndAt != null) viewModel::pauseRest else viewModel::resumeRest) {
+                                        Text(if (active.restEndAt != null) "Pausar" else "Reanudar")
+                                    }
+                                    TextButton(onClick = viewModel::skipRest) { Text("Saltar") }
+                                }
+                            }
+                        }
+                        if (Build.VERSION.SDK_INT >= 33 && !notificationsGranted) {
+                            Text("Permite las notificaciones para recibir el aviso cuando termine el descanso, incluso con la pantalla bloqueada.", color = TapeTextMuted)
+                            OutlinedButton(
+                                onClick = { notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS) },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) { Text("Activar alertas") }
                         }
                         Spacer(Modifier.height(8.dp))
                         Button(onClick = { showAddExercise = true }, modifier = Modifier.fillMaxWidth()) {
@@ -172,6 +233,7 @@ fun WorkoutsScreen(viewModel: WorkoutViewModel) {
                         onCompleteSet = viewModel::completeSet,
                         onToggleSetType = viewModel::toggleSetType,
                         onToggleSuperset = { viewModel.toggleSuperset(item.item) },
+                        onSetRest = { seconds -> viewModel.setExerciseRest(item.item, seconds) },
                     )
                 }
             }
@@ -265,6 +327,7 @@ private fun WorkoutExerciseCard(
     onCompleteSet: (WorkoutSetEntity, Double?, String) -> Unit,
     onToggleSetType: (WorkoutSetEntity) -> Unit,
     onToggleSuperset: () -> Unit,
+    onSetRest: (Int) -> Unit,
 ) {
     SectionCard(title = item.exercise.name) {
         val previous = item.previousSets.filter { it.isCompleted }
@@ -290,6 +353,13 @@ private fun WorkoutExerciseCard(
         )
         TextButton(onClick = { onSaveNote(exerciseNote) }) { Text("Guardar nota") }
         TextButton(onClick = onToggleSuperset) { Text(if (item.item.supersetGroupId == null) "Vincular con el siguiente (superserie)" else "Quitar de superserie") }
+        Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+            Text("Descanso automático: ${item.item.restSeconds} s", color = TapeTextMuted)
+            Row {
+                TextButton(onClick = { onSetRest((item.item.restSeconds - 15).coerceAtLeast(0)) }) { Text("-15") }
+                TextButton(onClick = { onSetRest((item.item.restSeconds + 15).coerceAtMost(3600)) }) { Text("+15") }
+            }
+        }
         item.sets.forEach { set ->
             WorkoutSetEditor(
                 set = set,
@@ -437,6 +507,11 @@ private fun AddExerciseDialog(
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Cerrar") } },
     )
+}
+
+private fun formatTimer(milliseconds: Long): String {
+    val totalSeconds = (milliseconds / 1000L).coerceAtLeast(0L)
+    return "%02d:%02d".format(Locale.US, totalSeconds / 60L, totalSeconds % 60L)
 }
 
 private fun formatNumber(value: Double): String =
