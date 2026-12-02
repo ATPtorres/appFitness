@@ -13,6 +13,7 @@ import com.tapelog.app.data.local.ExerciseEntity
 import com.tapelog.app.data.local.WorkoutExerciseEntity
 import com.tapelog.app.data.local.WorkoutSessionEntity
 import com.tapelog.app.data.local.WorkoutSetEntity
+import com.tapelog.app.domain.WorkoutSummary
 import com.tapelog.app.domain.model.WeightUnit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -37,6 +38,7 @@ data class WorkoutUiState(
     val sessionItems: List<WorkoutExerciseUiItem> = emptyList(),
     val preferredUnit: WeightUnit = WeightUnit.KG,
     val error: String? = null,
+    val lastSummary: WorkoutSummary? = null,
 )
 
 class WorkoutViewModel(
@@ -126,6 +128,27 @@ class WorkoutViewModel(
         refresh()
     }
 
+    fun saveExerciseGroup(item: WorkoutExerciseEntity, group: String) = launchAction {
+        repository.setExerciseGroup(item, group)
+        refresh()
+    }
+
+    fun moveExercise(item: WorkoutExerciseEntity, direction: Int) = launchAction {
+        val ordered = _state.value.sessionItems.map { it.item }.toMutableList()
+        val index = ordered.indexOfFirst { it.id == item.id }
+        val target = index + direction
+        if (index < 0 || target !in ordered.indices) return@launchAction
+        val moved = ordered.removeAt(index)
+        ordered.add(target, moved)
+        repository.reorderExercises(item.sessionId, ordered.map { it.id })
+        refresh()
+    }
+
+    fun duplicateSession(sessionId: Long) = launchAction {
+        repository.duplicateSession(sessionId, profileStore.profile.first().preferredUnit.name)
+        refresh()
+    }
+
     fun saveExerciseNote(item: WorkoutExerciseEntity, note: String) = launchAction {
         repository.saveExerciseNote(item, note)
         refresh()
@@ -196,8 +219,12 @@ class WorkoutViewModel(
     fun finishSession() = launchAction {
         val session = _state.value.activeSession ?: return@launchAction
         repository.finishSession(session.id)
+        val summary = repository.summaryForSession(session.id)
+        _state.value = _state.value.copy(lastSummary = summary)
         refresh()
     }
+
+    fun dismissSummary() { _state.value = _state.value.copy(lastSummary = null) }
 
     fun archiveExercise(exercise: ExerciseEntity) = launchAction {
         repository.archiveExercise(exercise)
@@ -247,3 +274,4 @@ class WorkoutViewModelFactory(
         return WorkoutViewModel(repository, profileStore, routineRepository) as T
     }
 }
+

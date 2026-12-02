@@ -9,6 +9,7 @@ import com.tapelog.app.data.local.WorkoutExerciseEntity
 import com.tapelog.app.data.local.WorkoutExerciseWithDetails
 import com.tapelog.app.data.local.WorkoutSessionEntity
 import com.tapelog.app.data.local.WorkoutSetEntity
+import com.tapelog.app.domain.WorkoutSummary
 import kotlinx.coroutines.flow.Flow
 
 class WorkoutRepository(
@@ -71,6 +72,61 @@ class WorkoutRepository(
         )
         dao.insertSet(WorkoutSetEntity(workoutExerciseId = itemId, setNumber = 1))
         return itemId
+    }
+
+    suspend fun setExerciseGroup(item: WorkoutExerciseEntity, groupId: String?) {
+        dao.updateSessionExercise(item.copy(supersetGroupId = groupId?.trim()?.takeIf { it.isNotEmpty() }))
+    }
+
+    suspend fun reorderExercises(sessionId: Long, orderedIds: List<Long>) = database.withTransaction {
+        val current = dao.sessionExercises(sessionId).map { it.workoutExercise }
+        require(orderedIds.size == current.size && orderedIds.toSet() == current.map { it.id }.toSet()) {
+            "El orden de ejercicios no es válido."
+        }
+        orderedIds.forEachIndexed { index, id -> dao.updateExerciseOrder(id, index) }
+    }
+
+    suspend fun duplicateSession(sessionId: Long, unit: String): Long = database.withTransaction {
+        require(dao.activeSession() == null) { "Ya existe un entrenamiento activo." }
+        val source = dao.getSession(sessionId) ?: error("No se encontró la sesión.")
+        val newId = dao.insertSession(WorkoutSessionEntity(unit = if (unit == "LB") "LB" else "KG", notes = "Copia de entrenamiento"))
+        dao.sessionExercises(sessionId).forEach { detail ->
+            val newExerciseId = dao.insertSessionExercise(detail.workoutExercise.copy(id = 0, sessionId = newId))
+            detail.sets.forEach { set ->
+                dao.insertSet(set.copy(id = 0, workoutExerciseId = newExerciseId, isCompleted = false, completedAt = null))
+            }
+        }
+        newId
+    }
+
+    suspend fun summaryForSession(sessionId: Long): WorkoutSummary {
+        val session = dao.getSession(sessionId) ?: error("No se encontró la sesión.")
+        val items = dao.sessionExercises(sessionId)
+        val previousSessionId = dao.allSessions()
+            .filter { it.status == WorkoutSessionEntity.STATUS_COMPLETED && it.id != sessionId }
+            .maxByOrNull { it.endedAt ?: it.startedAt }?.id
+        val historicalExercises = dao.allSessionExercises()
+            .filter { it.sessionId == previousSessionId }
+            .associateBy { it.exerciseId }
+        val historicalSets = dao.allSets().groupBy { it.workoutExerciseId }
+        fun volume(sets: List<WorkoutSetEntity>) = sets.filter { it.isCompleted && it.setType == WorkoutSetEntity.TYPE_EFFECTIVE }
+            .sumOf { (it.weightKg ?: 0.0) * (it.repetitions ?: 0) }
+        val sets = items.flatMap { it.sets }.filter { it.isCompleted && it.setType == WorkoutSetEntity.TYPE_EFFECTIVE }
+        val previous = dao.previousCompletedSession(sessionId)?.let { old ->
+            val oldItems = dao.sessionExercises(old.id)
+            volume(oldItems.flatMap { it.sets }) to oldItems.flatMap { it.sets }.count { it.isCompleted && it.setType == WorkoutSetEntity.TYPE_EFFECTIVE }
+        }
+        val records = items.sumOf { current ->
+            val historicalItem = historicalExercises[current.exercise.id]
+            val best = historicalItem?.let { historicalSets[it.id].orEmpty() }
+                ?.maxOfOrNull { (it.weightKg ?: 0.0) * (it.repetitions ?: 0) } ?: 0.0
+            current.sets.count { it.isCompleted && it.setType == WorkoutSetEntity.TYPE_EFFECTIVE && (it.weightKg ?: 0.0) * (it.repetitions ?: 0) > best }
+        }
+        return WorkoutSummary(
+            durationMillis = ((session.endedAt ?: System.currentTimeMillis()) - session.startedAt - session.totalPausedMillis).coerceAtLeast(0),
+            volumeKg = volume(items.flatMap { it.sets }), completedSets = sets.size, records = records,
+            previousVolumeKg = previous?.first, previousCompletedSets = previous?.second,
+        )
     }
 
     suspend fun setSupersetGroup(item: WorkoutExerciseEntity, groupId: String?) {
@@ -266,3 +322,4 @@ class WorkoutRepository(
         }
     }
 }
+

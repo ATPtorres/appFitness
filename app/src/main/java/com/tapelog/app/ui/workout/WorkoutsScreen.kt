@@ -170,10 +170,10 @@ fun WorkoutsScreen(viewModel: WorkoutViewModel) {
                         val recent = state.sessions.filter { it.status == "COMPLETED" }.take(5)
                         if (recent.isEmpty()) Text("Tus entrenamientos completados aparecerán aquí.", color = TapeTextMuted)
                         recent.forEach { session ->
-                            Text(
-                                SimpleDateFormat("dd MMM yyyy · HH:mm", Locale.getDefault())
-                                    .format(Date(session.startedAt))
-                            )
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(SimpleDateFormat("dd MMM yyyy · HH:mm", Locale.getDefault()).format(Date(session.startedAt)))
+                                TextButton(onClick = { viewModel.duplicateSession(session.id) }) { Text("Repetir") }
+                            }
                         }
                     }
                 }
@@ -246,6 +246,8 @@ fun WorkoutsScreen(viewModel: WorkoutViewModel) {
                         onCompleteSet = viewModel::completeSet,
                         onToggleSetType = viewModel::toggleSetType,
                         onToggleSuperset = { viewModel.toggleSuperset(item.item) },
+                        onSaveGroup = { viewModel.saveExerciseGroup(item.item, it) },
+                        onMove = { viewModel.moveExercise(item.item, it) },
                         onSetRest = { seconds -> viewModel.setExerciseRest(item.item, seconds) },
                     )
                 }
@@ -328,6 +330,26 @@ fun WorkoutsScreen(viewModel: WorkoutViewModel) {
             },
         )
     }
+    state.lastSummary?.let { summary ->
+        AlertDialog(
+            onDismissRequest = viewModel::dismissSummary,
+            title = { Text("Resumen del entrenamiento") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Duración: ${formatTimer(summary.durationMillis)}")
+                    Text("Volumen: ${formatNumber(summary.volumeKg)} kg")
+                    Text("Series efectivas: ${summary.completedSets}")
+                    Text("Récords: ${summary.records}")
+                    summary.previousVolumeKg?.let { previous ->
+                        val delta = summary.volumeDeltaPercent
+                        Text("Anterior: ${formatNumber(previous)} kg · ${delta?.let { formatNumber(it) + "%" } ?: "—"}")
+                    }
+                    summary.previousCompletedSets?.let { Text("Series anteriores: $it") }
+                }
+            },
+            confirmButton = { TextButton(onClick = viewModel::dismissSummary) { Text("Listo") } },
+        )
+    }
 }
 
 @Composable
@@ -340,6 +362,8 @@ private fun WorkoutExerciseCard(
     onCompleteSet: (WorkoutSetEntity, Double?, String) -> Unit,
     onToggleSetType: (WorkoutSetEntity) -> Unit,
     onToggleSuperset: () -> Unit,
+    onSaveGroup: (String) -> Unit,
+    onMove: (Int) -> Unit,
     onSetRest: (Int) -> Unit,
 ) {
     SectionCard(title = item.exercise.name) {
@@ -366,6 +390,16 @@ private fun WorkoutExerciseCard(
         )
         TextButton(onClick = { onSaveNote(exerciseNote) }) { Text("Guardar nota") }
         TextButton(onClick = onToggleSuperset) { Text(if (item.item.supersetGroupId == null) "Vincular con el siguiente (superserie)" else "Quitar de superserie") }
+        var group by remember(item.item.id, item.item.supersetGroupId) { mutableStateOf(item.item.supersetGroupId.orEmpty()) }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+            OutlinedTextField(group, { group = it }, label = { Text("Grupo / circuito") }, modifier = Modifier.weight(1f), singleLine = true)
+            TextButton(onClick = { onSaveGroup(group) }) { Text("Guardar") }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            TextButton(onClick = { onMove(-1) }) { Text("↑") }
+            TextButton(onClick = { onMove(1) }) { Text("↓") }
+            Text("Reordena durante la sesión", color = TapeTextMuted)
+        }
         Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
             Text("Descanso automático: ${item.item.restSeconds} s", color = TapeTextMuted)
             Row {
@@ -378,6 +412,7 @@ private fun WorkoutExerciseCard(
                 set = set,
                 unit = unit,
                 onSave = onSaveSet,
+                onAutoSave = onSaveSet,
                 onComplete = onCompleteSet,
                 onToggleType = onToggleSetType,
             )
@@ -393,6 +428,7 @@ private fun WorkoutSetEditor(
     set: WorkoutSetEntity,
     unit: String,
     onSave: (WorkoutSetEntity, Double?, String) -> Unit,
+    onAutoSave: (WorkoutSetEntity, Double?, String) -> Unit,
     onComplete: (WorkoutSetEntity, Double?, String) -> Unit,
     onToggleType: (WorkoutSetEntity) -> Unit,
 ) {
@@ -410,6 +446,12 @@ private fun WorkoutSetEditor(
         rpe = rpe.replace(',', '.').toDoubleOrNull(),
         rir = rir.replace(',', '.').toDoubleOrNull(),
     )
+    LaunchedEffect(weight, reps, rpe, rir, set.isCompleted) {
+        if (!set.isCompleted) {
+            delay(250L)
+            onAutoSave(edited, weightValue, unit)
+        }
+    }
 
     Card(colors = CardDefaults.cardColors()) {
         Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -529,3 +571,4 @@ private fun formatTimer(milliseconds: Long): String {
 
 private fun formatNumber(value: Double): String =
     if (value % 1.0 == 0.0) value.toLong().toString() else "%.2f".format(Locale.US, value)
+

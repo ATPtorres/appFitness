@@ -73,6 +73,9 @@ interface WorkoutDao {
     @Update
     suspend fun updateSessionExercise(item: WorkoutExerciseEntity)
 
+    @Query("UPDATE session_exercises SET orderIndex = :orderIndex WHERE id = :id")
+    suspend fun updateExerciseOrder(id: Long, orderIndex: Int)
+
     @Query("SELECT COALESCE(MAX(orderIndex), -1) + 1 FROM session_exercises WHERE sessionId = :sessionId")
     suspend fun nextExerciseOrder(sessionId: Long): Int
 
@@ -111,6 +114,9 @@ interface WorkoutDao {
     @Query("SELECT * FROM workout_sessions WHERE id = :sessionId")
     suspend fun getSession(sessionId: Long): WorkoutSessionEntity?
 
+    @Query("SELECT * FROM workout_sessions WHERE status = 'COMPLETED' AND id != :sessionId ORDER BY COALESCE(endedAt, startedAt) DESC LIMIT 1")
+    suspend fun previousCompletedSession(sessionId: Long): WorkoutSessionEntity?
+
     @Query("""
         SELECT s.* FROM workout_sessions AS s
         INNER JOIN session_exercises AS se ON se.sessionId = s.id
@@ -138,3 +144,4 @@ interface WorkoutDao {
     @Query("DELETE FROM workout_exercises")
     suspend fun clearExercises()
 }
+
