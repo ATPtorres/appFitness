@@ -84,15 +84,18 @@ fun PhotoProgressScreen(onBack: () -> Unit, onOpenPhoto: (Long) -> Unit) {
     }
     val past: ComparedPhoto? = remember(records, current, typeFilter, months) {
         val now = current ?: return@remember null
-        val target = now.record.record.timestamp - (months * MONTH_MS).toLong()
-        val targetType = typeFilter ?: now.photo.type
+        val nowTs = now.record.record.timestamp
+        // Ventana del período seleccionado: desde hace N meses hasta la foto actual.
+        val windowStart = nowTs - (months * MONTH_MS).toLong()
         records.asSequence()
-            .filter { it.record.id != now.record.record.id && it.record.timestamp < now.record.record.timestamp }
+            .filter { it.record.id != now.record.record.id && it.record.timestamp in windowStart until nowTs }
             .mapNotNull { rwp ->
-                val photo = rwp.photos.firstOrNull { it.type == targetType }
-                    ?: rwp.photos.firstOrNull()
-                    ?: return@mapNotNull null
-                Triple(ComparedPhoto(rwp, photo), abs(rwp.record.timestamp - target), rwp.record.timestamp)
+                val photo = if (typeFilter != null) {
+                    rwp.photos.firstOrNull { it.type == typeFilter }
+                } else {
+                    rwp.photos.firstOrNull { it.type == now.photo.type } ?: rwp.photos.firstOrNull()
+                } ?: return@mapNotNull null
+                ComparedPhoto(rwp, photo) to abs(rwp.record.timestamp - windowStart)
             }
             .minByOrNull { it.second }
             ?.first
@@ -158,9 +161,11 @@ fun PhotoProgressScreen(onBack: () -> Unit, onOpenPhoto: (Long) -> Unit) {
                         )
                     }
                 } else if (before == null) {
-                    SectionCard(title = "Faltan fotos anteriores") {
+                    SectionCard(title = "Sin fotos en el período") {
                         Text(
-                            "No hay otra foto ${typeFilter?.label?.lowercase() ?: ""} anterior a la actual. Registra más fotos para ver la comparativa.",
+                            "No hay otra foto ${typeFilter?.label?.lowercase() ?: ""} en los últimos " +
+                                "$months ${if (months == 1) "mes" else "meses"}. " +
+                                "Prueba un período más amplio o registra nuevas fotos.",
                             color = TapeTextMuted,
                             style = tabularBody,
                         )
@@ -171,7 +176,6 @@ fun PhotoProgressScreen(onBack: () -> Unit, onOpenPhoto: (Long) -> Unit) {
                         pastPath = before.photo.relativePath,
                         currentDate = now.record.record.timestamp,
                         pastDate = before.record.record.timestamp,
-                        months = months,
                         currentType = now.photo.type,
                         pastType = before.photo.type,
                         onOpenCurrent = { onOpenPhoto(now.photo.id) },
@@ -190,7 +194,6 @@ private fun SynchronizedPhotoComparison(
     pastPath: String,
     currentDate: Long,
     pastDate: Long,
-    months: Int,
     currentType: PhotoType,
     pastType: PhotoType,
     onOpenCurrent: () -> Unit,
@@ -203,9 +206,15 @@ private fun SynchronizedPhotoComparison(
     var containerSize by remember { mutableStateOf(IntSize.Zero) }
 
     SectionCard(title = "Comparación automática") {
+        val elapsedMonths = ((currentDate - pastDate) / MONTH_MS).toInt().coerceAtLeast(1)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("AHORA · ${Format.date(currentDate)}", color = TapeYellow, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-            Text("HACE ${if (months == 1) "1 MES" else "$months MESES"} · ${Format.date(pastDate)}", color = TapeYellow, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+            Text(
+                "HACE $elapsedMonths ${if (elapsedMonths == 1) "MES" else "MESES"} · ${Format.date(pastDate)}",
+                color = TapeYellow,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
         }
         Spacer(Modifier.height(8.dp))
         Box(
