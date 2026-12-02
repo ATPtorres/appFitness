@@ -72,12 +72,10 @@ class WorkoutRoutineRepository(
     }
 
     suspend fun removeExercise(item: WorkoutRoutineExerciseEntity) {
-        routineDao.clearRoutineExercises(item.routineId)
-        routineDao.exercisesForRoutine(item.routineId)
-            .filterNot { it.id == item.id }
-            .forEachIndexed { index, entry ->
-                routineDao.insertRoutineExercise(entry.copy(id = 0, orderIndex = index))
-            }
+        routineDao.deleteRoutineExercise(item.id)
+        routineDao.exercisesForRoutine(item.routineId).forEachIndexed { index, entry ->
+            routineDao.updateRoutineExercise(entry.copy(orderIndex = index))
+        }
         touch(item.routineId)
     }
 
@@ -86,10 +84,9 @@ class WorkoutRoutineRepository(
         require(orderedIds.size == current.size && orderedIds.toSet() == current.map { it.id }.toSet()) {
             "El orden de ejercicios no es válido."
         }
-        routineDao.clearRoutineExercises(routineId)
         orderedIds.forEachIndexed { index, id ->
             val item = current.first { it.id == id }
-            routineDao.insertRoutineExercise(item.copy(id = 0, orderIndex = index))
+            routineDao.updateRoutineExercise(item.copy(orderIndex = index))
         }
         touch(routineId)
     }
