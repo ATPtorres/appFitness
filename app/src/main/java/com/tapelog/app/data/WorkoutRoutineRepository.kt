@@ -118,6 +118,7 @@ class WorkoutRoutineRepository(
                     orderIndex = template.orderIndex,
                     notes = template.notes,
                     supersetGroupId = template.supersetGroupId,
+                    restSeconds = template.restSeconds,
                 )
             )
             repeat(template.targetSets) { index ->
