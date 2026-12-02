@@ -31,14 +31,14 @@ class BackupManifestTest {
         assertEquals(original.photos, decoded.photos)
     }
     @Test
-    fun versionTwoBackupRoundTripsWorkoutData() {
+    fun versionFourBackupRoundTripsWorkoutData() {
         val original = BackupDto(
             exportedAt = 123456L,
             records = emptyList(),
             photos = emptyList(),
             exercises = listOf(ExerciseDto(1L, "Press banca", "Pecho", createdAt = 50L)),
-            workoutSessions = listOf(WorkoutSessionDto(2L, 100L, 200L, "COMPLETED", "KG")),
-            sessionExercises = listOf(WorkoutExerciseDto(3L, 2L, 1L, 0)),
+            workoutSessions = listOf(WorkoutSessionDto(2L, 100L, status = "ACTIVE", unit = "KG", totalPausedMillis = 2500L, restEndAt = 190000L)),
+            sessionExercises = listOf(WorkoutExerciseDto(3L, 2L, 1L, 0, restSeconds = 120)),
             workoutSets = listOf(WorkoutSetDto(4L, 3L, 1, 60.0, 10, 8.0, 2.0, true, 150L, "WARMUP")),
             workoutRoutines = listOf(WorkoutRoutineDto(5L, "Torso", createdAt = 10L, updatedAt = 20L)),
             routineExercises = listOf(WorkoutRoutineExerciseDto(6L, 5L, 1L, 0, 3, "8-12", 50.0, 90)),
@@ -47,9 +47,10 @@ class BackupManifestTest {
         val encoded = json.encodeToString(BackupDto.serializer(), original)
         val decoded = json.decodeFromString(BackupDto.serializer(), encoded)
 
-        assertEquals(3, decoded.version)
+        assertEquals(4, decoded.version)
         assertEquals(original.exercises, decoded.exercises)
         assertEquals(original.workoutSessions, decoded.workoutSessions)
+        assertEquals(original.sessionExercises, decoded.sessionExercises)
         assertEquals(original.sessionExercises, decoded.sessionExercises)
         assertEquals(original.workoutSets, decoded.workoutSets)
         assertEquals(original.workoutRoutines, decoded.workoutRoutines)
