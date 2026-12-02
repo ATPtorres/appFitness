@@ -94,6 +94,21 @@ interface WorkoutDao {
     @Query("SELECT * FROM workout_sessions WHERE id = :sessionId")
     suspend fun getSession(sessionId: Long): WorkoutSessionEntity?
 
+    @Query("""
+        SELECT s.* FROM workout_sessions AS s
+        INNER JOIN session_exercises AS se ON se.sessionId = s.id
+        INNER JOIN workout_sets AS ws ON ws.workoutExerciseId = se.id
+        WHERE ws.id = :setId LIMIT 1
+    """)
+    suspend fun sessionForSet(setId: Long): WorkoutSessionEntity?
+
+    @Query("""
+        SELECT se.* FROM session_exercises AS se
+        INNER JOIN workout_sets AS ws ON ws.workoutExerciseId = se.id
+        WHERE ws.id = :setId LIMIT 1
+    """)
+    suspend fun sessionExerciseForSet(setId: Long): WorkoutExerciseEntity?
+
     @Query("DELETE FROM workout_sets")
     suspend fun clearSets()
 
