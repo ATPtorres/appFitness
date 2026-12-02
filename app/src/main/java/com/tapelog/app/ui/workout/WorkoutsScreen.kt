@@ -224,6 +224,8 @@ private fun WorkoutExerciseCard(
     onSaveNote: (String) -> Unit,
     onSaveSet: (WorkoutSetEntity, Double?, String) -> Unit,
     onCompleteSet: (WorkoutSetEntity, Double?, String) -> Unit,
+    onToggleSetType: (WorkoutSetEntity) -> Unit,
+    onToggleSuperset: () -> Unit,
 ) {
     SectionCard(title = item.exercise.name) {
         val previous = item.previousSets.filter { it.isCompleted }
@@ -249,6 +251,7 @@ private fun WorkoutExerciseCard(
         )
         TextButton(onClick = { onSaveNote(exerciseNote) }) { Text("Guardar nota") }
         TextButton(onClick = onToggleSuperset) { Text(if (item.item.supersetGroupId == null) "Vincular con el siguiente (superserie)" else "Quitar de superserie") }
+        TextButton(onClick = onToggleSuperset) { Text(if (item.item.supersetGroupId == null) "Vincular con el siguiente (superserie)" else "Quitar de superserie") }
         item.sets.forEach { set ->
             WorkoutSetEditor(
                 set = set,
@@ -269,6 +272,7 @@ private fun WorkoutSetEditor(
     unit: String,
     onSave: (WorkoutSetEntity, Double?, String) -> Unit,
     onComplete: (WorkoutSetEntity, Double?, String) -> Unit,
+    onToggleType: (WorkoutSetEntity) -> Unit,
 ) {
     val initialWeight = set.weightKg?.let {
         formatNumber(if (unit == "LB") it * 2.2046226218 else it)
