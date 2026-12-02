@@ -109,6 +109,7 @@ class WorkoutRepository(
             val now = System.currentTimeMillis()
             val session = dao.sessionForSet(setId) ?: error("No se encontró la sesión.")
             require(session.status == WorkoutSessionEntity.STATUS_ACTIVE) { "El entrenamiento ya terminó." }
+            require(session.pausedAt == null) { "Reanuda el entrenamiento antes de completar una serie." }
             val exercise = dao.sessionExerciseForSet(setId) ?: error("No se encontró el ejercicio.")
             dao.updateSet(latest.copy(isCompleted = true, completedAt = now))
             session.copy(
