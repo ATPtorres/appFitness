@@ -67,8 +67,12 @@ class WorkoutViewModel(
 
     fun deleteRoutine(id: Long) = launchAction { routineRepository.deleteRoutine(id) }
 
-    fun addExerciseToRoutine(routineId: Long, exerciseId: Long) = launchAction {
-        routineRepository.addExercise(routineId, exerciseId)
+    fun addExerciseToRoutine(
+        routineId: Long, exerciseId: Long, sets: Int, reps: String,
+        displayWeight: Double?, unit: String, restSeconds: Int,
+    ) = launchAction {
+        val weightKg = displayWeight?.let { if (unit == "LB") it / 2.2046226218 else it }
+        routineRepository.addExercise(routineId, exerciseId, sets, reps, weightKg, restSeconds)
     }
 
     fun startRoutine(routineId: Long) = launchAction {
