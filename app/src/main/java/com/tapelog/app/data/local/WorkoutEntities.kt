@@ -87,7 +87,13 @@ data class WorkoutSetEntity(
     val rir: Double? = null,
     val isCompleted: Boolean = false,
     val completedAt: Long? = null,
-)
+    val setType: String = TYPE_EFFECTIVE,
+) {
+    companion object {
+        const val TYPE_WARMUP = "WARMUP"
+        const val TYPE_EFFECTIVE = "EFFECTIVE"
+    }
+}
 
 data class WorkoutExerciseWithDetails(
     @Embedded val workoutExercise: WorkoutExerciseEntity,
