@@ -86,10 +86,100 @@ class WorkoutRepository(
         dao.updateSet(set.copy(weightKg = kg))
     }
 
-    suspend fun completeSet(setId: Long) {
+    suspend fun completeSet(setId: Long): WorkoutSessionEntity = database.withTransaction {
         val latest = dao.getSet(setId) ?: error("No se encontró la serie.")
         require(latest.repetitions != null) { "Añade las repeticiones antes de completar la serie." }
-        dao.updateSet(latest.copy(isCompleted = true, completedAt = System.currentTimeMillis()))
+        require(!latest.isCompleted) { "Esta serie ya está completada." }
+        val now = System.currentTimeMillis()
+        val session = dao.sessionForSet(setId) ?: error("No se encontró la sesión.")
+        require(session.status == WorkoutSessionEntity.STATUS_ACTIVE) { "El entrenamiento ya terminó." }
+        val exercise = dao.sessionExerciseForSet(setId) ?: error("No se encontró el ejercicio.")
+        dao.updateSet(latest.copy(isCompleted = true, completedAt = now))
+        val updated = session.copy(
+            restEndAt = if (exercise.restSeconds > 0 && session.pausedAt == null) now + exercise.restSeconds * 1000L else null,
+            restRemainingMillis = if (exercise.restSeconds > 0 && session.pausedAt != null) exercise.restSeconds * 1000L else null,
+        )
+        dao.updateSession(updated)
+        updated
+    }
+
+    suspend fun pauseSession(sessionId: Long): WorkoutSessionEntity = database.withTransaction {
+        val session = dao.getSession(sessionId) ?: error("No se encontró la sesión.")
+        require(session.status == WorkoutSessionEntity.STATUS_ACTIVE) { "La sesión ya está finalizada." }
+        if (session.pausedAt != null) return@withTransaction session
+        val now = System.currentTimeMillis()
+        val remaining = session.restEndAt?.let { (it - now).coerceAtLeast(0L) }
+        session.copy(
+            pausedAt = now,
+            restEndAt = null,
+            restRemainingMillis = remaining ?: session.restRemainingMillis,
+        ).also { dao.updateSession(it) }
+    }
+
+    suspend fun resumeSession(sessionId: Long): WorkoutSessionEntity = database.withTransaction {
+        val session = dao.getSession(sessionId) ?: error("No se encontró la sesión.")
+        require(session.status == WorkoutSessionEntity.STATUS_ACTIVE) { "La sesión ya está finalizada." }
+        val pausedAt = session.pausedAt ?: return@withTransaction session
+        val now = System.currentTimeMillis()
+        val remaining = session.restRemainingMillis
+        session.copy(
+            pausedAt = null,
+            totalPausedMillis = session.totalPausedMillis + (now - pausedAt).coerceAtLeast(0L),
+            restEndAt = remaining?.takeIf { it > 0L }?.let { now + it },
+            restRemainingMillis = null,
+        ).also { dao.updateSession(it) }
+    }
+
+    suspend fun pauseRest(sessionId: Long): WorkoutSessionEntity {
+        val session = dao.getSession(sessionId) ?: error("No se encontró la sesión.")
+        val endAt = session.restEndAt ?: return session
+        val updated = session.copy(restEndAt = null, restRemainingMillis = (endAt - System.currentTimeMillis()).coerceAtLeast(0L))
+        dao.updateSession(updated)
+        return updated
+    }
+
+    suspend fun resumeRest(sessionId: Long): WorkoutSessionEntity {
+        val session = dao.getSession(sessionId) ?: error("No se encontró la sesión.")
+        require(session.pausedAt == null) { "Reanuda primero el entrenamiento." }
+        val remaining = session.restRemainingMillis ?: return session
+        val updated = session.copy(
+            restEndAt = remaining.takeIf { it > 0L }?.let { System.currentTimeMillis() + it },
+            restRemainingMillis = null,
+        )
+        dao.updateSession(updated)
+        return updated
+    }
+
+    suspend fun adjustRest(sessionId: Long, deltaSeconds: Int): WorkoutSessionEntity {
+        require(deltaSeconds in -3600..3600)
+        val session = dao.getSession(sessionId) ?: error("No se encontró la sesión.")
+        val delta = deltaSeconds * 1000L
+        val updated = when {
+            session.restEndAt != null -> {
+                val next = (session.restEndAt + delta).coerceAtLeast(System.currentTimeMillis())
+                session.copy(restEndAt = next.takeIf { it > System.currentTimeMillis() })
+            }
+            session.restRemainingMillis != null -> {
+                val next = (session.restRemainingMillis + delta).coerceAtLeast(0L)
+                session.copy(restRemainingMillis = next.takeIf { it > 0L })
+            }
+            else -> session
+        }
+        dao.updateSession(updated)
+        return updated
+    }
+
+    suspend fun skipRest(sessionId: Long): WorkoutSessionEntity {
+        val session = dao.getSession(sessionId) ?: error("No se encontró la sesión.")
+        return session.copy(restEndAt = null, restRemainingMillis = null).also { dao.updateSession(it) }
+    }
+
+    suspend fun clearExpiredRest(sessionId: Long): WorkoutSessionEntity? {
+        val session = dao.getSession(sessionId) ?: return null
+        if (session.restEndAt != null && session.restEndAt <= System.currentTimeMillis()) {
+            return session.copy(restEndAt = null, restRemainingMillis = null).also { dao.updateSession(it) }
+        }
+        return session
     }
 
     suspend fun sessionExercises(sessionId: Long): List<WorkoutExerciseWithDetails> =
@@ -106,7 +196,7 @@ class WorkoutRepository(
         database.withTransaction {
             val session = dao.getSession(sessionId) ?: return@withTransaction
             dao.updateSession(
-                session.copy(status = WorkoutSessionEntity.STATUS_COMPLETED, endedAt = System.currentTimeMillis())
+                session.copy(status = WorkoutSessionEntity.STATUS_COMPLETED, endedAt = System.currentTimeMillis(), pausedAt = null, restEndAt = null, restRemainingMillis = null)
             )
         }
     }
