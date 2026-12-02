@@ -51,7 +51,6 @@ class BackupManifestTest {
         assertEquals(original.exercises, decoded.exercises)
         assertEquals(original.workoutSessions, decoded.workoutSessions)
         assertEquals(original.sessionExercises, decoded.sessionExercises)
-        assertEquals(original.sessionExercises, decoded.sessionExercises)
         assertEquals(original.workoutSets, decoded.workoutSets)
         assertEquals(original.workoutRoutines, decoded.workoutRoutines)
         assertEquals(original.routineExercises, decoded.routineExercises)
