@@ -9,6 +9,8 @@ import com.tapelog.app.data.local.ExerciseEntity
 import com.tapelog.app.data.local.WorkoutSessionEntity
 import com.tapelog.app.data.local.WorkoutExerciseEntity
 import com.tapelog.app.data.local.WorkoutSetEntity
+import com.tapelog.app.data.local.WorkoutRoutineEntity
+import com.tapelog.app.data.local.WorkoutRoutineExerciseEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -56,14 +58,20 @@ data class ExerciseDto(val id: Long, val name: String, val primaryMuscle: String
 data class WorkoutSessionDto(val id: Long, val startedAt: Long, val endedAt: Long? = null, val status: String, val unit: String, val notes: String = "")
 
 @Serializable
-data class WorkoutExerciseDto(val id: Long, val sessionId: Long, val exerciseId: Long, val orderIndex: Int, val notes: String = "")
+data class WorkoutExerciseDto(val id: Long, val sessionId: Long, val exerciseId: Long, val orderIndex: Int, val notes: String = "", val supersetGroupId: String? = null)
 
 @Serializable
-data class WorkoutSetDto(val id: Long, val workoutExerciseId: Long, val setNumber: Int, val weightKg: Double? = null, val repetitions: Int? = null, val rpe: Double? = null, val rir: Double? = null, val isCompleted: Boolean = false, val completedAt: Long? = null)
+data class WorkoutSetDto(val id: Long, val workoutExerciseId: Long, val setNumber: Int, val weightKg: Double? = null, val repetitions: Int? = null, val rpe: Double? = null, val rir: Double? = null, val isCompleted: Boolean = false, val completedAt: Long? = null, val setType: String = "EFFECTIVE")
+
+@Serializable
+data class WorkoutRoutineDto(val id: Long, val name: String, val notes: String = "", val createdAt: Long, val updatedAt: Long)
+
+@Serializable
+data class WorkoutRoutineExerciseDto(val id: Long, val routineId: Long, val exerciseId: Long, val orderIndex: Int, val targetSets: Int, val targetReps: String, val suggestedWeightKg: Double? = null, val restSeconds: Int, val supersetGroupId: String? = null, val notes: String = "")
 
 @Serializable
 data class BackupDto(
-    val version: Int = 2,
+    val version: Int = 3,
     val exportedAt: Long,
     val records: List<RecordDto>,
     val photos: List<PhotoDto>,
@@ -71,6 +79,8 @@ data class BackupDto(
     val workoutSessions: List<WorkoutSessionDto> = emptyList(),
     val sessionExercises: List<WorkoutExerciseDto> = emptyList(),
     val workoutSets: List<WorkoutSetDto> = emptyList(),
+    val workoutRoutines: List<WorkoutRoutineDto> = emptyList(),
+    val routineExercises: List<WorkoutRoutineExerciseDto> = emptyList(),
 )
 
 /**
@@ -81,6 +91,7 @@ class BackupManager(
     private val dao: RecordDao,
     private val photoManager: PhotoManager,
     private val workoutRepository: WorkoutRepository,
+    private val workoutRoutineRepository: WorkoutRoutineRepository,
     private val context: Context,
 ) {
     private val json = Json { ignoreUnknownKeys = true; prettyPrint = true }
@@ -111,10 +122,17 @@ class BackupManager(
                 WorkoutSessionDto(it.id, it.startedAt, it.endedAt, it.status, it.unit, it.notes)
             },
             sessionExercises = workoutRepository.allSessionExercisesForBackup().map {
-                WorkoutExerciseDto(it.id, it.sessionId, it.exerciseId, it.orderIndex, it.notes)
+                WorkoutExerciseDto(it.id, it.sessionId, it.exerciseId, it.orderIndex, it.notes, it.supersetGroupId)
             },
             workoutSets = workoutRepository.allSetsForBackup().map {
-                WorkoutSetDto(it.id, it.workoutExerciseId, it.setNumber, it.weightKg, it.repetitions, it.rpe, it.rir, it.isCompleted, it.completedAt)
+                WorkoutSetDto(it.id, it.workoutExerciseId, it.setNumber, it.weightKg, it.repetitions, it.rpe, it.rir, it.isCompleted, it.completedAt, it.setType)
+            },
+            workoutRoutines = workoutRoutineRepository.allRoutinesForBackup().map {
+                WorkoutRoutineDto(it.id, it.name, it.notes, it.createdAt, it.updatedAt)
+            },
+            routineExercises = workoutRoutineRepository.allRoutineExercisesForBackup().map {
+                WorkoutRoutineExerciseDto(it.id, it.routineId, it.exerciseId, it.orderIndex, it.targetSets,
+                    it.targetReps, it.suggestedWeightKg, it.restSeconds, it.supersetGroupId, it.notes)
             },
         )
         val output = context.contentResolver.openOutputStream(uri)
@@ -180,7 +198,7 @@ class BackupManager(
         }
         require(manifest.size() > 0) { "El archivo no contiene backup.json." }
         val dto = json.decodeFromString(BackupDto.serializer(), manifest.toByteArray().decodeToString())
-        require(dto.version in 1..2) { "Versión de respaldo no compatible: ${dto.version}." }
+        require(dto.version in 1..3) { "Versión de respaldo no compatible: ${dto.version}." }
         require(dto.records.size <= 2000) { "Demasiados registros." }
         require(dto.photos.size <= 2000) { "Demasiadas fotografías." }
         val ids = dto.records.map { it.id }
@@ -260,13 +278,31 @@ class BackupManager(
                         WorkoutSessionEntity(it.id, it.startedAt, it.endedAt, it.status, it.unit, it.notes)
                     },
                     sessionExercises = dto.sessionExercises.map {
-                        WorkoutExerciseEntity(it.id, it.sessionId, it.exerciseId, it.orderIndex, it.notes)
+                        WorkoutExerciseEntity(it.id, it.sessionId, it.exerciseId, it.orderIndex, it.notes, it.supersetGroupId)
                     },
                     sets = dto.workoutSets.map {
                         WorkoutSetEntity(it.id, it.workoutExerciseId, it.setNumber, it.weightKg,
-                            it.repetitions, it.rpe, it.rir, it.isCompleted, it.completedAt)
+                            it.repetitions, it.rpe, it.rir, it.isCompleted, it.completedAt, it.setType)
                     },
                 )
+                if (dto.version >= 3) {
+                    val routineIds = dto.workoutRoutines.map { it.id }
+                    val routineExerciseIds = dto.routineExercises.map { it.id }
+                    require(routineIds.all { it > 0 } && routineIds.toSet().size == routineIds.size) { "IDs de rutinas inválidos." }
+                    require(routineExerciseIds.all { it > 0 } && routineExerciseIds.toSet().size == routineExerciseIds.size) { "IDs de ejercicios de rutina inválidos." }
+                    require(dto.workoutRoutines.all { it.name.isNotBlank() && it.name.length <= 80 }) { "Nombre de rutina inválido." }
+                    require(dto.routineExercises.all {
+                        it.routineId in routineIds && it.exerciseId in dto.exercises.map { ex -> ex.id } &&
+                            it.orderIndex >= 0 && it.targetSets in 1..20 && it.targetReps.isNotBlank() &&
+                            it.restSeconds in 0..3600 && (it.suggestedWeightKg == null || (it.suggestedWeightKg.isFinite() && it.suggestedWeightKg >= 0.0))
+                    }) { "El respaldo contiene ejercicios de rutina inválidos." }
+                    workoutRoutineRepository.restore(
+                        dto.workoutRoutines.map { WorkoutRoutineEntity(it.id, it.name, it.notes, it.createdAt, it.updatedAt) },
+                        dto.routineExercises.map { WorkoutRoutineExerciseEntity(it.id, it.routineId, it.exerciseId,
+                            it.orderIndex, it.targetSets, it.targetReps, it.suggestedWeightKg, it.restSeconds,
+                            it.supersetGroupId, it.notes) },
+                    )
+                }
             }
         } catch (error: Throwable) {
             created.forEach(photoManager::delete)
