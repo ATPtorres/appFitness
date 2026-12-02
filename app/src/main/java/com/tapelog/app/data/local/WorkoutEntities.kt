@@ -63,6 +63,7 @@ data class WorkoutExerciseEntity(
     val exerciseId: Long,
     val orderIndex: Int,
     val notes: String = "",
+    val supersetGroupId: String? = null,
 )
 
 @Entity(
