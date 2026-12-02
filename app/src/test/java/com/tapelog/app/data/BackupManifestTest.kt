@@ -39,17 +39,21 @@ class BackupManifestTest {
             exercises = listOf(ExerciseDto(1L, "Press banca", "Pecho", createdAt = 50L)),
             workoutSessions = listOf(WorkoutSessionDto(2L, 100L, 200L, "COMPLETED", "KG")),
             sessionExercises = listOf(WorkoutExerciseDto(3L, 2L, 1L, 0)),
-            workoutSets = listOf(WorkoutSetDto(4L, 3L, 1, 60.0, 10, 8.0, 2.0, true, 150L)),
+            workoutSets = listOf(WorkoutSetDto(4L, 3L, 1, 60.0, 10, 8.0, 2.0, true, 150L, "WARMUP")),
+            workoutRoutines = listOf(WorkoutRoutineDto(5L, "Torso", createdAt = 10L, updatedAt = 20L)),
+            routineExercises = listOf(WorkoutRoutineExerciseDto(6L, 5L, 1L, 0, 3, "8-12", 50.0, 90)),
         )
         val json = Json { ignoreUnknownKeys = true }
         val encoded = json.encodeToString(BackupDto.serializer(), original)
         val decoded = json.decodeFromString(BackupDto.serializer(), encoded)
 
-        assertEquals(2, decoded.version)
+        assertEquals(3, decoded.version)
         assertEquals(original.exercises, decoded.exercises)
         assertEquals(original.workoutSessions, decoded.workoutSessions)
         assertEquals(original.sessionExercises, decoded.sessionExercises)
         assertEquals(original.workoutSets, decoded.workoutSets)
+        assertEquals(original.workoutRoutines, decoded.workoutRoutines)
+        assertEquals(original.routineExercises, decoded.routineExercises)
     }
 
 }
