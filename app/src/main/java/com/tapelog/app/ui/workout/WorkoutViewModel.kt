@@ -65,6 +65,10 @@ class WorkoutViewModel(
 
     fun duplicateRoutine(id: Long) = launchAction { routineRepository.duplicateRoutine(id) }
 
+    fun toggleRoutineSuperset(routineId: Long, itemId: Long) = launchAction {
+        routineRepository.toggleSuperset(routineId, itemId)
+    }
+
     fun deleteRoutine(id: Long) = launchAction { routineRepository.deleteRoutine(id) }
 
     fun addExerciseToRoutine(
