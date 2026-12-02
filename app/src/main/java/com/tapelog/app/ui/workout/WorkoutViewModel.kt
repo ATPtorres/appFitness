@@ -124,6 +124,47 @@ class WorkoutViewModel(
         refresh()
     }
 
+    fun setExerciseRest(item: WorkoutExerciseEntity, seconds: Int) = launchAction {
+        repository.setExerciseRest(item, seconds)
+        refresh()
+    }
+
+    fun pauseSession() = launchAction {
+        val session = _state.value.activeSession ?: return@launchAction
+        repository.pauseSession(session.id)
+        refresh()
+    }
+
+    fun resumeSession() = launchAction {
+        val session = _state.value.activeSession ?: return@launchAction
+        repository.resumeSession(session.id)
+        refresh()
+    }
+
+    fun pauseRest() = launchAction {
+        val session = _state.value.activeSession ?: return@launchAction
+        repository.pauseRest(session.id)
+        refresh()
+    }
+
+    fun resumeRest() = launchAction {
+        val session = _state.value.activeSession ?: return@launchAction
+        repository.resumeRest(session.id)
+        refresh()
+    }
+
+    fun adjustRest(seconds: Int) = launchAction {
+        val session = _state.value.activeSession ?: return@launchAction
+        repository.adjustRest(session.id, seconds)
+        refresh()
+    }
+
+    fun skipRest() = launchAction {
+        val session = _state.value.activeSession ?: return@launchAction
+        repository.skipRest(session.id)
+        refresh()
+    }
+
     fun addSet(workoutExerciseId: Long) = launchAction {
         repository.addSet(workoutExerciseId)
         refresh()
@@ -163,7 +204,10 @@ class WorkoutViewModel(
     private fun refreshActiveSession() = launchAction { refresh() }
 
     private suspend fun refresh() {
-        val session = repository.activeSession()
+        var session = repository.activeSession()
+        if (session?.restEndAt != null && session.restEndAt <= System.currentTimeMillis()) {
+            session = repository.clearExpiredRest(session.id)
+        }
         val items = session?.let { active ->
             repository.sessionExercises(active.id).map { detail ->
                 WorkoutExerciseUiItem(
