@@ -1,0 +1,129 @@
+package com.tapelog.app.ui.workout
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.tapelog.app.core.Format
+import com.tapelog.app.core.TapeTextMuted
+import com.tapelog.app.data.local.WorkoutAnalyticsSetRow
+import com.tapelog.app.data.local.WorkoutSessionEntity
+import com.tapelog.app.domain.WorkoutAnalyticsCalculator
+import com.tapelog.app.domain.WorkoutAnalyticsPeriod
+import com.tapelog.app.ui.common.SectionCard
+import java.util.Locale
+import kotlin.math.max
+
+@Composable
+fun WorkoutAnalyticsContent(rows: List<WorkoutAnalyticsSetRow>, sessions: List<WorkoutSessionEntity>) {
+    var period by remember { mutableStateOf(WorkoutAnalyticsPeriod.DAYS_30) }
+    val summary = remember(rows, sessions, period) { WorkoutAnalyticsCalculator.calculate(rows, sessions, period) }
+
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        SectionCard(title = "Periodo de análisis") {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                WorkoutAnalyticsPeriod.entries.forEach { option ->
+                    FilterChip(selected = period == option, onClick = { period = option }, label = { Text(option.label) })
+                }
+            }
+        }
+        if (!summary.hasData) {
+            SectionCard(title = "Aún no hay estadísticas") {
+                Text("Completa entrenamientos y registra series efectivas para empezar a ver tu volumen, frecuencia y evolución.", color = TapeTextMuted)
+            }
+            return@Column
+        }
+        SectionCard(title = "Resumen del periodo") {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+                Metric("Sesiones", summary.sessions.toString(), Modifier.weight(1f))
+                Metric("Series efectivas", summary.effectiveSets.toString(), Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+                Metric("Volumen total", "${Format.num(summary.volumeKg)} kg", Modifier.weight(1f))
+                Metric("Duración media", summary.averageDurationMinutes?.let { "${it.toInt()} min" } ?: "—", Modifier.weight(1f))
+            }
+            Text("Volumen = peso × repeticiones. Solo se cuentan series efectivas completadas.", color = TapeTextMuted)
+        }
+        SectionCard(title = "Volumen por músculo principal") {
+            Text("La asignación utiliza únicamente el músculo principal configurado en cada ejercicio.", color = TapeTextMuted)
+            val maxSets = max(1, summary.muscles.maxOfOrNull { it.effectiveSets } ?: 1)
+            summary.muscles.forEach { muscle ->
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(top = 10.dp)) {
+                    Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                        Text(muscle.muscle)
+                        Text("${muscle.effectiveSets} series · ${muscle.sessions} sesiones")
+                    }
+                    Box(Modifier.fillMaxWidth().height(9.dp).background(androidx.compose.material3.MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(8.dp))) {
+                        Box(
+                            Modifier.fillMaxWidth(muscle.effectiveSets.toFloat() / maxSets).height(9.dp)
+                                .background(androidx.compose.material3.MaterialTheme.colorScheme.primary, RoundedCornerShape(8.dp))
+                        )
+                    }
+                    Text("${Format.num(muscle.volumeKg)} kg de volumen", color = TapeTextMuted)
+                }
+            }
+        }
+        SectionCard(title = "Tendencia semanal") {
+            if (summary.weeklyTrend.isEmpty()) {
+                Text("No hay suficientes series registradas en este periodo.", color = TapeTextMuted)
+            } else {
+                val maxVolume = max(1.0, summary.weeklyTrend.maxOf { it.volumeKg })
+                summary.weeklyTrend.forEach { week ->
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(top = 8.dp)) {
+                        Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                            Text("Semana del ${week.label}")
+                            Text("${week.effectiveSets} series")
+                        }
+                        Box(Modifier.fillMaxWidth().height(9.dp).background(androidx.compose.material3.MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(8.dp))) {
+                            Box(
+                                Modifier.fillMaxWidth((week.volumeKg / maxVolume).toFloat().coerceIn(0f, 1f)).height(9.dp)
+                                    .background(androidx.compose.material3.MaterialTheme.colorScheme.secondary, RoundedCornerShape(8.dp))
+                            )
+                        }
+                        Text("${Format.num(week.volumeKg)} kg", color = TapeTextMuted)
+                    }
+                }
+            }
+        }
+        SectionCard(title = "Mejores marcas estimadas") {
+            Text("Estimación Epley: peso × (1 + repeticiones / 30). No sustituye una prueba real de 1RM.", color = TapeTextMuted)
+            if (summary.strengthBests.isEmpty()) {
+                Text("Registra peso y repeticiones para calcular marcas estimadas.", color = TapeTextMuted)
+            } else {
+                summary.strengthBests.forEach { best ->
+                    Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth().padding(top = 9.dp)) {
+                        Column(Modifier.weight(1f)) {
+                            Text(best.exerciseName)
+                            Text("${Format.num(best.weightKg)} kg × ${best.repetitions}", color = TapeTextMuted)
+                        }
+                        Text("${Format.num(best.estimatedOneRmKg)} kg")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Metric(label: String, value: String, modifier: Modifier = Modifier) {
+    Column(modifier = modifier) {
+        Text(value, style = androidx.compose.material3.MaterialTheme.typography.titleLarge)
+        Text(label, color = TapeTextMuted, style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
+    }
+}

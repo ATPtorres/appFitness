@@ -7,6 +7,7 @@ import com.tapelog.app.data.ProfileStore
 import com.tapelog.app.data.WorkoutRepository
 import com.tapelog.app.data.WorkoutRoutineRepository
 import com.tapelog.app.data.local.WorkoutRoutineWithExercises
+import com.tapelog.app.data.local.WorkoutAnalyticsSetRow
 import com.tapelog.app.data.local.WorkoutRoutineExerciseEntity
 import com.tapelog.app.data.local.ExerciseEntity
 import com.tapelog.app.data.local.WorkoutExerciseEntity
@@ -30,6 +31,7 @@ data class WorkoutExerciseUiItem(
 data class WorkoutUiState(
     val exercises: List<ExerciseEntity> = emptyList(),
     val sessions: List<WorkoutSessionEntity> = emptyList(),
+    val analyticsRows: List<WorkoutAnalyticsSetRow> = emptyList(),
     val routines: List<WorkoutRoutineWithExercises> = emptyList(),
     val activeSession: WorkoutSessionEntity? = null,
     val sessionItems: List<WorkoutExerciseUiItem> = emptyList(),
@@ -51,6 +53,11 @@ class WorkoutViewModel(
                 Triple(exercises, sessions, profile.preferredUnit)
             }.collect { (exercises, sessions, unit) ->
                 _state.value = _state.value.copy(exercises = exercises, sessions = sessions, preferredUnit = unit)
+            }
+        }
+        viewModelScope.launch {
+            repository.analyticsRows.collect { rows ->
+                _state.value = _state.value.copy(analyticsRows = rows)
             }
         }
         viewModelScope.launch {

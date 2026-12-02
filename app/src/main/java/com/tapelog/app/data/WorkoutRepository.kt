@@ -18,6 +18,7 @@ class WorkoutRepository(
 ) {
     val exercises: Flow<List<ExerciseEntity>> = dao.observeExercises()
     val sessions: Flow<List<WorkoutSessionEntity>> = dao.observeSessions()
+    val analyticsRows = dao.observeAnalyticsSets()
 
     suspend fun createExercise(name: String, primaryMuscle: String?, notes: String = ""): Long {
         val cleanName = name.trim()
