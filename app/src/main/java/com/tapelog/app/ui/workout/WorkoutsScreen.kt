@@ -197,8 +197,12 @@ fun WorkoutsScreen(viewModel: WorkoutViewModel) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     OutlinedButton(onClick = { viewModel.adjustRest(-15) }) { Text("-15 s") }
                                     OutlinedButton(onClick = { viewModel.adjustRest(15) }) { Text("+15 s") }
-                                    TextButton(onClick = if (active.restEndAt != null) viewModel::pauseRest else viewModel::resumeRest) {
-                                        Text(if (active.restEndAt != null) "Pausar" else "Reanudar")
+                                    if (active.pausedAt == null) {
+                                        TextButton(onClick = if (active.restEndAt != null) viewModel::pauseRest else viewModel::resumeRest) {
+                                            Text(if (active.restEndAt != null) "Pausar" else "Reanudar")
+                                        }
+                                    } else {
+                                        Text("Se reanudará al reanudar el entrenamiento", color = TapeTextMuted)
                                     }
                                     TextButton(onClick = viewModel::skipRest) { Text("Saltar") }
                                 }
