@@ -8,14 +8,14 @@ automática de fotos, análisis de recomposición, ranking natural de FFMI y res
 
 | Elemento | Valor |
 |---|---|
-| Versión de la app | **1.1.0** (`versionCode 2`) |
+| Versión de la app | **1.2.0** (`versionCode 3`) |
 | minSdk / targetSdk / compileSdk | **26 / 35 / 35** |
-| Room | **2.7.2** → esquema **v6** exportado en `app/schemas/` |
+| Room | **2.7.2** → esquema **v7** exportado en `app/schemas/` |
 | Respaldo JSON | **v5** (acepta v1–v5) |
 | Kotlin / AGP / KSP | 2.0.20 / 8.7.3 / 2.0.20-1.0.25 |
 | Compose BOM | 2024.09.03 (Material 3, tema oscuro) |
 | Gradle wrapper | 8.9 |
-| Pruebas | **49** (dominio puro, Room/Robolectric y migraciones) |
+| Pruebas | **63** (dominio puro, Room/Robolectric y migraciones) |
 
 ## 2. Stack y decisiones
 
@@ -24,7 +24,7 @@ automática de fotos, análisis de recomposición, ranking natural de FFMI y res
 | Lenguaje | Kotlin 2.0 | Tipado seguro y ecosistema Jetpack estable. |
 | UI | Jetpack Compose + Material 3 | Formularios, listas y tarjetas declarativas. |
 | Persistencia | Room 2.7 | Relaciones registro ↔ fotos, migraciones versionadas y pruebas. |
-| Preferencias | DataStore Preferences | Perfil, unidad, barra y discos por defecto. |
+| Preferencias | DataStore Preferences | Perfil, unidad, barra, discos y métricas del Dashboard. |
 | Imágenes | Coil | Miniaturas desde almacenamiento privado. |
 | Serialización | kotlinx.serialization | `backup.json` dentro del ZIP. |
 | Gráficos | Canvas + Compose | Curvas suavizadas sin dependencias externas. |
@@ -57,7 +57,12 @@ privado de la aplicación.
 - Trofeo en registros que fijaron un PR, color diferenciado y badge **NUEVO PR** en el último.
 
 ### 3.4 Dashboard
-- Último peso, % grasa, masa magra, FFMI y nivel natural.
+- **Lista de seguimiento personalizable** con 14 métricas disponibles: peso, % grasa, FFMI,
+  masa magra, pecho, cintura, brazo, antebrazo, muslo, pantorrilla, banca, sentadilla,
+  peso muerto y SBD total.
+- Por defecto muestra **Peso, % Grasa, FFMI, Masa magra, Banca, Sentadilla y Peso muerto** en
+  ese orden. El orden y la selección se guardan en DataStore.
+- Tocar una métrica abre su gráfico histórico en Analítica con esa métrica preseleccionada.
 - Tarjeta de ranking FFMI con barra y explicación.
 - Accesos rápidos: Nuevo, Análisis, Fotos y Fuerza.
 - Tarjeta de recomposición desde el primer registro válido: grasa perdida/ganada y músculo
@@ -71,6 +76,8 @@ privado de la aplicación.
 - Curvas suavizadas (Catmull-Rom → Bézier), relleno degradado y puntos.
 - Resumen superior con valor actual, inicial, diferencia absoluta y % de cambio.
 - Los básicos se leen de Strength Records; las métricas corporales, de Body Records.
+- **Series semanales por grupo muscular**: series efectivas de la semana actual
+  (lunes–hoy), agrupadas por el músculo primario del ejercicio, con nombre y color.
 
 ### 3.6 Comparación automática de fotos
 - Filtro por tipo: todas, frente, perfil o espalda.
@@ -104,6 +111,8 @@ Es una referencia educativa, no un diagnóstico.
 ### 3.9 Entrenamientos
 - Sesiones activas con pausa/reanudación, cambio de unidad kg/lb y notas.
 - Ejercicios, series con peso, reps, RPE/RIR, tipo de serie y supersets/circuitos.
+- Cada ejercicio exige un **músculo primario** elegido en un desplegable Material 3 de un
+  catálogo fijo de 19 grupos; no se admite texto libre ni guardar sin músculo.
 - Rutinas reutilizables con series, reps, peso sugerido y descanso.
 - Temporizador de descanso con aviso incluso con pantalla bloqueada.
 - Resumen al finalizar: duración, volumen, series efectivas y récords.
@@ -112,6 +121,25 @@ Es una referencia educativa, no un diagnóstico.
 ### 3.10 Herramientas
 FFMI, calorías (TMB/TDEE), 1RM + tabla de reps, discos + descanso, análisis de progreso,
 comparación automática de fotos, recomposición, comparador manual de fotos y ritmo/índices.
+
+### 3.11 Catálogo de grupos musculares
+Identificadores estables (se guardan tal cual en la base de datos) y nombres visibles:
+
+| ID | Nombre | ID | Nombre |
+|---|---|---|---|
+| `CHEST` | Pecho | `LOWER_BACK` | Espalda baja |
+| `LATS` | Dorsal | `QUADS` | Cuádriceps |
+| `UPPER_BACK` | Espalda alta | `HAMSTRINGS` | Isquiotibiales |
+| `TRAPS` | Trapecio | `GLUTES` | Glúteos |
+| `LATERAL_DELTS` | Hombro lateral | `CALVES` | Gemelos |
+| `REAR_DELTS` | Hombro posterior | `SOLEUS` | Sóleo |
+| `FRONT_DELTS` | Hombro anterior | `ADDUCTORS` | Aductores |
+| `TRICEPS` | Tríceps | `ABDUCTORS` | Abductores |
+| `BICEPS` | Bíceps | `FOREARMS` | Antebrazo |
+| `NECK` | Cuello | | |
+
+Cada grupo tiene además un color estable para gráficos. Los ejercicios creados antes de la
+versión 7 reciben `UPPER_BACK` por defecto al migrar, sin pérdida de datos.
 
 ## 4. Cálculos y reglas
 
@@ -131,13 +159,15 @@ comparación automática de fotos, recomposición, comparador manual de fotos y 
 
 ## 5. Modelo de datos
 
-### Room v6
+### Room v7
 - `records`: medidas, peso, PGC manual/calculado y columnas heredadas de 1RM.
 - `photos`: `recordId` (FK con borrado en cascada), ruta relativa, fecha y `photoType`.
 - `strength_records`: fecha, básicos y nota.
-- Tablas de entrenamiento: `workout_exercises`, `workout_sessions`, `session_exercises`,
-  `workout_sets`, `workout_routines`, `workout_routine_exercises`.
-- DataStore: perfil (edad, sexo, estatura, actividad, unidad, barra, discos, referencia).
+- Tablas de entrenamiento: `workout_exercises` (con `primaryMuscle TEXT NOT NULL`),
+  `workout_sessions`, `session_exercises`, `workout_sets`, `workout_routines`,
+  `workout_routine_exercises`.
+- DataStore: perfil (edad, sexo, estatura, actividad, unidad, barra, discos, referencia) y
+  `dashboard_metrics` (orden de la lista de seguimiento).
 
 `photoType` se guarda como texto (`FRONT`, `SIDE`, `BACK`, `UNKNOWN`) con valor por defecto
 `UNKNOWN` para fotos antiguas. Las columnas de 1RM en `records` se conservan solo por
@@ -151,15 +181,18 @@ compatibilidad de respaldos; la fuente de verdad de fuerza es `strength_records`
 | 3 → 4 | Pausas, descanso y segundos de descanso por ejercicio. |
 | 4 → 5 | `strength_records` y copia automática de los 1RM existentes desde `records`. |
 | 5 → 6 | `photos.photoType TEXT NOT NULL DEFAULT 'UNKNOWN'`. |
+| 6 → 7 | Reconstrucción de `workout_exercises` con `primaryMuscle TEXT NOT NULL`; los nombres antiguos se mapean a IDs y lo desconocido pasa a `UPPER_BACK`, preservando sesiones, series y rutinas. |
 
-El esquema se exporta a `app/schemas/` mediante KSP (`room.schemaLocation`). La migración
-5 → 6 se prueba sobre SQLite real con Robolectric, incluyendo el valor por defecto.
+El esquema se exporta a `app/schemas/` mediante KSP (`room.schemaLocation`). Las migraciones
+se prueban sobre SQLite real con Robolectric; la 6 → 7 verifica el mapeo, el `NOT NULL` y la
+integridad referencial de las tablas hijas.
 
 ## 6. Respaldos y exportaciones
 
 ### ZIP
 - Contiene `backup.json` + todas las fotos de `filesDir/photos/`.
-- **Backup JSON v5:** incluye registros, fotos con tipo, entrenamientos y Strength Records.
+- **Backup JSON v5:** incluye registros, fotos con tipo, entrenamientos (músculo como ID) y
+  Strength Records.
 - Importa versiones **1 a 5**. Los respaldos antiguos sin `strengthRecords` derivan los
   Strength Records desde los 1RM heredados de los Body Records.
 - Validaciones: tamaño máximo de 2000 registros y 2000 fotos, IDs únicos, nombres de archivo
@@ -236,11 +269,18 @@ TapeLog/
 
 Pestañas inferiores: **Inicio**, **Body**, **Entrenos**, **Herramientas**, **Ajustes**.
 
+La pestaña **Inicio** siempre vuelve al Dashboard: limpia las pantallas anidadas y no duplica
+entradas en la pila. Al cambiar a otra pestaña se guarda el estado del Dashboard y se restaura
+al regresar. Volver a tocar la pestaña activa no hace nada.
+
 Rutas principales:
 `dashboard`, `history`, `workouts`, `strength_records`, `strength/edit/{strengthId}`,
 `edit/{recordId}`, `detail/{recordId}`, `compare`, `viewer/{photoId}`,
-`analytics`, `photo_progress`, `calc_recomp`, `calc_ffmi`, `calc_calories`, `calc_onerm`,
-`calc_plates`, `calc_photos`, `calc_misc`, `calc_menu`, `settings`.
+`analytics?metric={metric}`, `dashboard_customize`, `photo_progress`, `calc_recomp`,
+`calc_ffmi`, `calc_calories`, `calc_onerm`, `calc_plates`, `calc_photos`, `calc_misc`,
+`calc_menu`, `settings`.
+
+`analytics?metric=` acepta cualquiera de las 14 métricas y preselecciona su gráfico.
 
 ## 9. Compilar y probar
 
@@ -268,8 +308,10 @@ Rutas principales:
 ```bash
 ./gradlew testDebugUnitTest
 ```
-Cubren FFMI, recomposición, PRs/fuerza, analítica de progreso, repositorios Room, respaldos y
-migración 5 → 6. Las pruebas de Room/Robolectric usan una base en memoria.
+Cubren FFMI, recomposición, PRs/fuerza, analítica de progreso, series semanales por músculo,
+catálogo de grupos musculares, lista de seguimiento y su persistencia en DataStore,
+repositorios Room, respaldos, navegación de la pestaña Inicio y migraciones 5 → 6 y 6 → 7.
+Las pruebas de Room/Robolectric usan una base en memoria o SQLite real.
 
 ### Release firmado
 1. Generar keystore:

@@ -8,16 +8,21 @@ import com.tapelog.app.domain.calc.BodyComposition
 enum class ProgressMetric(val label: String, val unit: String) {
     WEIGHT("Peso", "kg"),
     BODY_FAT("% grasa", "%"),
-    FFMI("FFMI norm.", ""),
-    FFM("Masa libre de grasa", "kg"),
+    FFMI("FFMI", ""),
+    FFM("Masa magra", "kg"),
     CHEST("Pecho", "cm"),
     WAIST("Cintura", "cm"),
     ARM("Brazo", "cm"),
+    FOREARM("Antebrazo", "cm"),
+    THIGH("Muslo", "cm"),
+    CALF("Pantorrilla", "cm"),
+    BENCH("Banca", "kg"),
     SQUAT("Sentadilla", "kg"),
-    BENCH("Press banca", "kg"),
-    DEADLIFT("Peso muerto", "kg");
+    DEADLIFT("Peso muerto", "kg"),
+    SBD_TOTAL("SBD Total", "kg");
 
-    val isStrength: Boolean get() = this == SQUAT || this == BENCH || this == DEADLIFT
+    val isStrength: Boolean
+        get() = this == SQUAT || this == BENCH || this == DEADLIFT || this == SBD_TOTAL
 }
 
 /** Filtros temporales del análisis. */
@@ -50,6 +55,9 @@ object ProgressAnalytics {
         ProgressMetric.CHEST -> record.chestCm
         ProgressMetric.WAIST -> record.waistCm
         ProgressMetric.ARM -> record.armCm
+        ProgressMetric.FOREARM -> record.forearmCm
+        ProgressMetric.THIGH -> record.thighCm
+        ProgressMetric.CALF -> record.calfCm
         ProgressMetric.FFMI, ProgressMetric.FFM -> {
             val weight = record.weightKg
             val pgc = record.effectivePgc
@@ -68,6 +76,7 @@ object ProgressAnalytics {
         ProgressMetric.SQUAT -> record.squat1rmKg
         ProgressMetric.BENCH -> record.bench1rmKg
         ProgressMetric.DEADLIFT -> record.deadlift1rmKg
+        ProgressMetric.SBD_TOTAL -> StrengthStats.sbdTotalKg(record)
         else -> null
     }
 

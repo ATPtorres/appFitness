@@ -27,7 +27,7 @@ fun CalcMenuScreen(onOpen: (String) -> Unit) {
         ) {
             item {
                 SectionCard(title = "Analítica de progreso") {
-                    MenuButton("Análisis avanzado", "Curvas de peso, grasa, FFMI, medidas y fuerza") { onOpen(Routes.ANALYTICS) }
+                    MenuButton("Análisis avanzado", "Curvas de peso, grasa, FFMI, medidas y fuerza") { onOpen(Routes.analytics()) }
                     MenuButton("Comparar progreso de fotos", "Frente, perfil y espalda con zoom sincronizado") { onOpen(Routes.PHOTO_PROGRESS) }
                     MenuButton("Recomposición corporal", "Grasa perdida vs. masa muscular ganada") { onOpen(Routes.CALC_RECOMP) }
                 }

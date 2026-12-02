@@ -14,6 +14,11 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -42,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import com.tapelog.app.core.TapeTextMuted
 import com.tapelog.app.data.local.ExerciseEntity
 import com.tapelog.app.data.local.WorkoutSetEntity
+import com.tapelog.app.domain.model.MuscleGroup
 import com.tapelog.app.ui.common.ScreenScaffold
 import com.tapelog.app.ui.common.SectionCard
 import java.text.SimpleDateFormat
@@ -153,9 +159,7 @@ fun WorkoutsScreen(viewModel: WorkoutViewModel) {
                                 ) {
                                     Column(Modifier.weight(1f)) {
                                         Text(exercise.name)
-                                        exercise.primaryMuscle?.takeIf { it.isNotBlank() }?.let {
-                                            Text(it, color = TapeTextMuted)
-                                        }
+                                        Text(exercise.muscleGroup.displayName, color = TapeTextMuted)
                                     }
                                     TextButton(onClick = { viewModel.archiveExercise(exercise) }) {
                                         Text("Archivar")
@@ -512,26 +516,48 @@ private fun WorkoutSetEditor(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CreateExerciseDialog(
     onDismiss: () -> Unit,
-    onCreate: (String, String?) -> Unit,
+    onCreate: (String, MuscleGroup) -> Unit,
 ) {
     var name by remember { mutableStateOf("") }
-    var muscle by remember { mutableStateOf("") }
+    var muscle by remember { mutableStateOf<MuscleGroup?>(null) }
+    var muscleMenu by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Nuevo ejercicio") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(name, { name = it }, label = { Text("Nombre del ejercicio") }, singleLine = true)
-                OutlinedTextField(muscle, { muscle = it }, label = { Text("Músculo principal (opcional)") }, singleLine = true)
+                ExposedDropdownMenuBox(expanded = muscleMenu, onExpandedChange = { muscleMenu = it }) {
+                    OutlinedTextField(
+                        value = muscle?.displayName.orEmpty(),
+                        onValueChange = {},
+                        readOnly = true,
+                        label = { Text("Músculo principal") },
+                        placeholder = { Text("Selecciona un grupo") },
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = muscleMenu) },
+                        modifier = Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryNotEditable),
+                        singleLine = true,
+                    )
+                    ExposedDropdownMenu(expanded = muscleMenu, onDismissRequest = { muscleMenu = false }) {
+                        MuscleGroup.entries.forEach { group ->
+                            DropdownMenuItem(
+                                text = { Text(group.displayName) },
+                                onClick = { muscle = group; muscleMenu = false },
+                            )
+                        }
+                    }
+                }
             }
         },
         confirmButton = {
-            TextButton(onClick = { onCreate(name, muscle.takeIf { it.isNotBlank() }) }, enabled = name.isNotBlank()) {
-                Text("Crear")
-            }
+            TextButton(
+                onClick = { muscle?.let { onCreate(name, it) } },
+                enabled = name.isNotBlank() && muscle != null,
+            ) { Text("Crear") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
     )
@@ -552,7 +578,7 @@ private fun AddExerciseDialog(
                 if (exercises.isEmpty()) Text("Primero crea un ejercicio.")
                 exercises.forEach { exercise ->
                     TextButton(onClick = { onSelect(exercise) }, modifier = Modifier.fillMaxWidth()) {
-                        Text(exercise.name + (exercise.primaryMuscle?.let { " · " + it } ?: ""))
+                        Text(exercise.name + " · " + exercise.muscleGroup.displayName)
                     }
                 }
                 OutlinedButton(onClick = onCreate, modifier = Modifier.fillMaxWidth()) {

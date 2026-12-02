@@ -47,13 +47,13 @@ import com.tapelog.app.ui.progress.ProgressViewModelFactory
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun AnalyticsScreen(onBack: () -> Unit) {
+fun AnalyticsScreen(initialMetric: ProgressMetric = ProgressMetric.WEIGHT, onBack: () -> Unit) {
     val context = LocalContext.current
     val container = remember { (context.applicationContext as TapelogApp).container }
     val vm: ProgressViewModel = viewModel(factory = ProgressViewModelFactory(container))
     val state by vm.uiState.collectAsStateWithLifecycle()
 
-    var metric by remember { mutableStateOf(ProgressMetric.WEIGHT) }
+    var metric by remember(initialMetric) { mutableStateOf(initialMetric) }
     var range by remember { mutableStateOf(ProgressRange.D90) }
 
     val points: List<SeriesPoint> = remember(metric, range, state.records, state.strengthRecords, state.profile.heightCm) {

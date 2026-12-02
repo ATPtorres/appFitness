@@ -52,7 +52,7 @@ import com.tapelog.app.ui.common.parseDouble
 import kotlinx.coroutines.launch
 
 @Composable
-fun SettingsScreen() {
+fun SettingsScreen(onOpenDashboardCustomize: () -> Unit) {
     val context = LocalContext.current
     val container = remember { (context.applicationContext as TapelogApp).container }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
@@ -175,6 +175,13 @@ fun SettingsScreen() {
                             Toast.makeText(context, "Perfil guardado", Toast.LENGTH_SHORT).show()
                         }
                     })
+                }
+            }
+            item {
+                SectionCard(title = "Dashboard") {
+                    Text("Elige qué métricas quieres ver primero y en qué orden.", color = TapeTextMuted, style = tabularBody)
+                    Spacer(Modifier.height(8.dp))
+                    RowButton(text = "Personalizar Dashboard", onClick = onOpenDashboardCustomize)
                 }
             }
             item {

@@ -2,6 +2,37 @@
 
 Todas las versiones notables de TapeLog. Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [1.2.0] — 2026-12-02
+
+### Añadido
+- **Catálogo estandarizado de grupos musculares** (`MuscleGroup`): 19 identificadores estables
+  (`CHEST`, `LATS`, `UPPER_BACK`, `TRAPS`, `LATERAL_DELTS`, `REAR_DELTS`, `FRONT_DELTS`,
+  `TRICEPS`, `BICEPS`, `NECK`, `LOWER_BACK`, `QUADS`, `HAMSTRINGS`, `GLUTES`, `CALVES`,
+  `SOLEUS`, `ADDUCTORS`, `ABDUCTORS`, `FOREARMS`) con nombre visible y color.
+- **Selector obligatorio de músculo primario** al crear ejercicios, con desplegable Material 3;
+  no se permite guardar sin nombre o sin músculo.
+- **Series semanales por grupo muscular** en analítica: series efectivas de la semana actual
+  (lunes–hoy) agrupadas por músculo primario, con barras de color.
+- **Lista de seguimiento del Dashboard personalizable**: 14 métricas disponibles, selección y
+  reordenación en **Ajustes → Dashboard → Personalizar Dashboard**, persistida en DataStore.
+- **Accesos directos desde el Dashboard**: cada métrica abre Analítica con su gráfico
+  preseleccionado (`analytics?metric=...`).
+- Pruebas nuevas: `MuscleGroupTest`, `DashboardWatchlistTest`, `ProfileStoreWatchlistTest`,
+  `ExerciseMuscleMigrationTest` y `TabNavigationTest`.
+
+### Cambiado
+- **Room 6 → 7**: `workout_exercises.primaryMuscle TEXT NOT NULL`. Los valores antiguos se
+  mapean a IDs estables; los desconocidos o nulos pasan a `UPPER_BACK`. Se preservan sesiones,
+  series y rutinas asociadas.
+- Los respaldos exportan e importan el músculo como ID; los respaldos antiguos siguen siendo
+  compatibles y se traducen al catálogo actual.
+- La lista de seguimiento por defecto es **Peso, % Grasa, FFMI, Masa magra, Banca, Sentadilla
+  y Peso muerto**, en ese orden.
+
+### Corregido
+- **Botón Inicio**: siempre regresa al Dashboard desde Body, Entrenos, Herramientas o Ajustes,
+  sin duplicar entradas en la pila y sin perder el estado al cambiar de pestaña.
+
 ## [1.1.0] — 2026-12-02
 
 ### Añadido

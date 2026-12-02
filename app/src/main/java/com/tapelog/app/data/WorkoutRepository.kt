@@ -10,6 +10,7 @@ import com.tapelog.app.data.local.WorkoutExerciseWithDetails
 import com.tapelog.app.data.local.WorkoutSessionEntity
 import com.tapelog.app.data.local.WorkoutSetEntity
 import com.tapelog.app.domain.WorkoutSummary
+import com.tapelog.app.domain.model.MuscleGroup
 import kotlinx.coroutines.flow.Flow
 
 class WorkoutRepository(
@@ -21,12 +22,12 @@ class WorkoutRepository(
     val sessions: Flow<List<WorkoutSessionEntity>> = dao.observeSessions()
     val analyticsRows = dao.observeAnalyticsSets()
 
-    suspend fun createExercise(name: String, primaryMuscle: String?, notes: String = ""): Long {
+    suspend fun createExercise(name: String, primaryMuscle: MuscleGroup, notes: String = ""): Long {
         val cleanName = name.trim()
         require(cleanName.isNotEmpty()) { "Escribe el nombre del ejercicio." }
         require(cleanName.length <= 80) { "El nombre no puede superar 80 caracteres." }
         return dao.insertExercise(
-            ExerciseEntity(name = cleanName, primaryMuscle = primaryMuscle?.trim()?.ifBlank { null }, notes = notes.trim())
+            ExerciseEntity(name = cleanName, primaryMuscle = primaryMuscle.name, notes = notes.trim())
         )
     }
 
@@ -170,8 +171,8 @@ class WorkoutRepository(
             val exercise = dao.sessionExerciseForSet(setId) ?: error("No se encontró el ejercicio.")
             dao.updateSet(latest.copy(isCompleted = true, completedAt = now))
             session.copy(
-                restEndAt = if (exercise.restSeconds > 0 && session.pausedAt == null) now + exercise.restSeconds * 1000L else null,
-                restRemainingMillis = if (exercise.restSeconds > 0 && session.pausedAt != null) exercise.restSeconds * 1000L else null,
+                restEndAt = if (exercise.restSeconds > 0) now + exercise.restSeconds * 1000L else null,
+                restRemainingMillis = null,
             ).also { dao.updateSession(it) }
         }
         syncRestTimer(updated)

@@ -15,6 +15,7 @@ import com.tapelog.app.data.local.StrengthRecordDao
 import com.tapelog.app.data.local.StrengthRecordEntity
 import com.tapelog.app.domain.StrengthStats
 import com.tapelog.app.domain.calc.BodyComposition
+import com.tapelog.app.domain.model.MuscleGroup
 import com.tapelog.app.domain.model.PhotoType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -134,7 +135,7 @@ class BackupManager(
                 PhotoDto(photo.recordId, photo.relativePath.substringAfterLast('/'), photo.createdAt, photo.photoType)
             },
             exercises = workoutRepository.allExercisesForBackup().map {
-                ExerciseDto(it.id, it.name, it.primaryMuscle, it.notes, it.isArchived, it.createdAt)
+                ExerciseDto(it.id, it.name, it.muscleGroup.name, it.notes, it.isArchived, it.createdAt)
             },
             workoutSessions = workoutRepository.allSessionsForBackup().map {
                 WorkoutSessionDto(it.id, it.startedAt, it.endedAt, it.status, it.unit, it.notes, it.pausedAt, it.totalPausedMillis, it.restEndAt, it.restRemainingMillis)
@@ -312,7 +313,7 @@ class BackupManager(
             if (dto.version >= 2) {
                 workoutRepository.restoreWorkoutData(
                     exercises = dto.exercises.map {
-                        ExerciseEntity(it.id, it.name, it.primaryMuscle, it.notes, it.isArchived, it.createdAt)
+                        ExerciseEntity(it.id, it.name, MuscleGroup.fromLegacy(it.primaryMuscle).name, it.notes, it.isArchived, it.createdAt)
                     },
                     sessions = dto.workoutSessions.map {
                         WorkoutSessionEntity(it.id, it.startedAt, it.endedAt, it.status, it.unit, it.notes, it.pausedAt, it.totalPausedMillis, it.restEndAt, it.restRemainingMillis)

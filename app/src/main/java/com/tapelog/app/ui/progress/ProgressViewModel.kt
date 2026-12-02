@@ -6,6 +6,8 @@ import androidx.lifecycle.viewModelScope
 import com.tapelog.app.AppContainer
 import com.tapelog.app.data.local.RecordWithPhotos
 import com.tapelog.app.data.local.StrengthRecordEntity
+import com.tapelog.app.domain.DashboardWatchlist
+import com.tapelog.app.domain.ProgressMetric
 import com.tapelog.app.domain.model.Profile
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -20,6 +22,7 @@ data class ProgressUiState(
     val records: List<RecordWithPhotos> = emptyList(),
     val strengthRecords: List<StrengthRecordEntity> = emptyList(),
     val profile: Profile = Profile(),
+    val dashboardMetrics: List<ProgressMetric> = DashboardWatchlist.DEFAULT,
     val isLoaded: Boolean = false,
 )
 
@@ -28,11 +31,13 @@ class ProgressViewModel(container: AppContainer) : ViewModel() {
         container.repository.records,
         container.strengthRepository.records,
         container.profileStore.profile,
-    ) { records, strengthRecords, profile ->
+        container.profileStore.dashboardMetrics,
+    ) { records, strengthRecords, profile, dashboardMetrics ->
         ProgressUiState(
             records = records,
             strengthRecords = strengthRecords,
             profile = profile,
+            dashboardMetrics = dashboardMetrics,
             isLoaded = true,
         )
     }.stateIn(

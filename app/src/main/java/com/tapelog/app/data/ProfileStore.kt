@@ -7,6 +7,8 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.tapelog.app.domain.DashboardWatchlist
+import com.tapelog.app.domain.ProgressMetric
 import com.tapelog.app.domain.model.ActivityLevel
 import com.tapelog.app.domain.model.CompareBaseline
 import com.tapelog.app.domain.model.Profile
@@ -30,6 +32,7 @@ class ProfileStore(private val context: Context) {
         val BAR_UNIT_MIGRATED = booleanPreferencesKey("bar_unit_migrated")
         val PLATES = stringPreferencesKey("plates_csv")
         val BASELINE = stringPreferencesKey("baseline")
+        val DASHBOARD_METRICS = stringPreferencesKey("dashboard_metrics")
     }
 
     val profile: Flow<Profile> = context.profileDataStore.data.map { p ->
@@ -51,6 +54,10 @@ class ProfileStore(private val context: Context) {
         )
     }
 
+    val dashboardMetrics: Flow<List<ProgressMetric>> = context.profileDataStore.data.map { p ->
+        DashboardWatchlist.parse(p[Keys.DASHBOARD_METRICS])
+    }
+
     suspend fun update(transform: (Profile) -> Profile) {
         val current = profile.first()
         val next = transform(current)
@@ -64,6 +71,12 @@ class ProfileStore(private val context: Context) {
             p[Keys.BAR_UNIT_MIGRATED] = true
             p[Keys.PLATES] = next.platesKgCsv
             p[Keys.BASELINE] = next.compareBaseline.name
+        }
+    }
+
+    suspend fun setDashboardMetrics(metrics: List<ProgressMetric>) {
+        context.profileDataStore.edit { p ->
+            p[Keys.DASHBOARD_METRICS] = DashboardWatchlist.serialize(metrics)
         }
     }
 }

@@ -23,12 +23,18 @@ class ProgressAnalyticsTest {
             chestCm = 100.0,
             waistCm = 82.0,
             armCm = 38.0,
+            forearmCm = 30.0,
+            thighCm = 60.0,
+            calfCm = 39.0,
         )
         assertEquals(80.0, ProgressAnalytics.bodyValue(record, ProgressMetric.WEIGHT)!!, 0.0001)
         assertEquals(20.0, ProgressAnalytics.bodyValue(record, ProgressMetric.BODY_FAT)!!, 0.0001)
         assertEquals(100.0, ProgressAnalytics.bodyValue(record, ProgressMetric.CHEST)!!, 0.0001)
         assertEquals(82.0, ProgressAnalytics.bodyValue(record, ProgressMetric.WAIST)!!, 0.0001)
         assertEquals(38.0, ProgressAnalytics.bodyValue(record, ProgressMetric.ARM)!!, 0.0001)
+        assertEquals(30.0, ProgressAnalytics.bodyValue(record, ProgressMetric.FOREARM)!!, 0.0001)
+        assertEquals(60.0, ProgressAnalytics.bodyValue(record, ProgressMetric.THIGH)!!, 0.0001)
+        assertEquals(39.0, ProgressAnalytics.bodyValue(record, ProgressMetric.CALF)!!, 0.0001)
         assertEquals(64.0, ProgressAnalytics.bodyValue(record, ProgressMetric.FFM)!!, 0.0001)
         val ffmi = ProgressAnalytics.bodyValue(record, ProgressMetric.FFMI)!!
         assertTrue(ffmi in 19.7..19.8)
@@ -60,7 +66,10 @@ class ProgressAnalyticsTest {
         assertEquals(120.0, ProgressAnalytics.strengthValue(record, ProgressMetric.SQUAT)!!, 0.0001)
         assertEquals(90.0, ProgressAnalytics.strengthValue(record, ProgressMetric.BENCH)!!, 0.0001)
         assertNull(ProgressAnalytics.strengthValue(record, ProgressMetric.DEADLIFT))
+        assertNull(ProgressAnalytics.strengthValue(record, ProgressMetric.SBD_TOTAL))
         assertNull(ProgressAnalytics.strengthValue(record, ProgressMetric.WEIGHT))
+        val complete = StrengthRecordEntity(timestamp = now, squat1rmKg = 120.0, bench1rmKg = 90.0, deadlift1rmKg = 150.0)
+        assertEquals(360.0, ProgressAnalytics.strengthValue(complete, ProgressMetric.SBD_TOTAL)!!, 0.0001)
     }
 
     @Test

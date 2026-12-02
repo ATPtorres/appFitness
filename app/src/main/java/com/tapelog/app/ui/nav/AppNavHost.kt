@@ -9,7 +9,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
@@ -31,6 +31,7 @@ import androidx.navigation.navArgument
 import com.tapelog.app.TapelogApp
 import com.tapelog.app.core.TapeBg
 import com.tapelog.app.core.TapeSurface
+import com.tapelog.app.domain.ProgressMetric
 import com.tapelog.app.ui.analytics.AnalyticsScreen
 import com.tapelog.app.ui.calc.CaloriesCalcScreen
 import com.tapelog.app.ui.calc.FfmiCalcScreen
@@ -46,6 +47,7 @@ import com.tapelog.app.ui.gallery.PhotoViewerScreen
 import com.tapelog.app.ui.history.HistoryScreen
 import com.tapelog.app.ui.photos.PhotoProgressScreen
 import com.tapelog.app.ui.recomp.RecompositionScreen
+import com.tapelog.app.ui.settings.DashboardCustomizeScreen
 import com.tapelog.app.ui.settings.SettingsScreen
 import com.tapelog.app.ui.strength.StrengthRecordEditScreen
 import com.tapelog.app.ui.strength.StrengthRecordsScreen
@@ -61,7 +63,7 @@ fun AppNavHost() {
     val app = LocalContext.current.applicationContext as TapelogApp
     val tabs = listOf(
         TabItem("Inicio", Icons.Default.Home, Routes.DASHBOARD),
-        TabItem("Body", Icons.Default.List, Routes.HISTORY),
+        TabItem("Body", Icons.AutoMirrored.Filled.List, Routes.HISTORY),
         TabItem("Entrenos", Icons.Default.FitnessCenter, Routes.WORKOUTS),
         TabItem("Herramientas", Icons.Default.Build, Routes.CALC_MENU),
         TabItem("Ajustes", Icons.Default.Settings, Routes.SETTINGS),
@@ -76,13 +78,7 @@ fun AppNavHost() {
                 tabs.forEach { tab ->
                     NavigationBarItem(
                         selected = currentRoute == tab.route,
-                        onClick = {
-                            navController.navigate(tab.route) {
-                                popUpTo(Routes.DASHBOARD) { saveState = true }
-                                launchSingleTop = true
-                                restoreState = true
-                            }
-                        },
+                        onClick = { TabNavigator.navigate(navController, tab.route, currentRoute) },
                         icon = { Icon(tab.icon, contentDescription = tab.label) },
                         label = { Text(tab.label) },
                     )
@@ -105,7 +101,7 @@ fun AppNavHost() {
                     onOpenHistory = { navController.navigate(Routes.HISTORY) },
                     onOpenCompare = { navController.navigate(Routes.COMPARE) },
                     onOpenStrength = { navController.navigate(Routes.STRENGTH) },
-                    onOpenAnalytics = { navController.navigate(Routes.ANALYTICS) },
+                    onOpenAnalytics = { metric -> navController.navigate(Routes.analytics(metric)) },
                     onOpenPhotoProgress = { navController.navigate(Routes.PHOTO_PROGRESS) },
                     onOpenCalc = { navController.navigate(it) },
                     onOpenDetail = { navController.navigate(Routes.detail(it)) },
@@ -134,15 +130,33 @@ fun AppNavHost() {
             composable(Routes.CALC_MENU) {
                 CalcMenuScreen(onOpen = { navController.navigate(it) })
             }
-            composable(Routes.SETTINGS) { SettingsScreen() }
+            composable(Routes.SETTINGS) {
+                SettingsScreen(
+                    onOpenDashboardCustomize = { navController.navigate(Routes.DASHBOARD_CUSTOMIZE) },
+                )
+            }
+            composable(Routes.DASHBOARD_CUSTOMIZE) {
+                DashboardCustomizeScreen(onBack = { navController.popBackStack() })
+            }
             composable(Routes.COMPARE) {
                 CompareScreen(
                     onBack = { navController.popBackStack() },
                     onOpenPhoto = { navController.navigate(Routes.viewer(it)) },
                 )
             }
-            composable(Routes.ANALYTICS) {
-                AnalyticsScreen(onBack = { navController.popBackStack() })
+            composable(
+                route = Routes.ANALYTICS_PATTERN,
+                arguments = listOf(
+                    navArgument("metric") {
+                        type = NavType.StringType
+                        defaultValue = ProgressMetric.WEIGHT.name
+                    },
+                ),
+            ) { entry ->
+                val metric = entry.arguments?.getString("metric")
+                    ?.let { name -> ProgressMetric.entries.firstOrNull { it.name == name } }
+                    ?: ProgressMetric.WEIGHT
+                AnalyticsScreen(initialMetric = metric, onBack = { navController.popBackStack() })
             }
             composable(Routes.PHOTO_PROGRESS) {
                 PhotoProgressScreen(

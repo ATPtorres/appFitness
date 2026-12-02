@@ -22,7 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.ChevronRight
@@ -32,7 +32,7 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Scale
-import androidx.compose.material.icons.filled.ShowChart
+import androidx.compose.material.icons.automirrored.filled.ShowChart
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -71,8 +71,10 @@ import com.tapelog.app.core.TapeText
 import com.tapelog.app.core.TapeTextMuted
 import com.tapelog.app.core.TapeYellow
 import com.tapelog.app.core.tabularBody
+import com.tapelog.app.data.local.MeasurementRecordEntity
 import com.tapelog.app.data.local.RecordWithPhotos
 import com.tapelog.app.domain.PrEntry
+import com.tapelog.app.domain.ProgressMetric
 import com.tapelog.app.domain.StrengthStats
 import com.tapelog.app.domain.calc.BodyComposition
 import com.tapelog.app.domain.calc.DeltaRow
@@ -95,7 +97,7 @@ fun DashboardScreen(
     onOpenHistory: () -> Unit,
     onOpenCompare: () -> Unit,
     onOpenStrength: () -> Unit,
-    onOpenAnalytics: () -> Unit,
+    onOpenAnalytics: (ProgressMetric) -> Unit,
     onOpenPhotoProgress: () -> Unit,
     onOpenCalc: (String) -> Unit,
     onOpenDetail: (Long) -> Unit,
@@ -151,9 +153,18 @@ fun DashboardScreen(
             val oldest = records.minByOrNull { it.record.timestamp }?.record
             val days = oldest?.let { (record.timestamp - it.timestamp).coerceAtLeast(0L) / 86_400_000L }
             val weightChange = baseline?.record?.weightKg?.let { record.weightKg?.minus(it) }
+            item {
+                DashboardWatchlistCard(
+                    metrics = state.dashboardMetrics,
+                    record = record,
+                    composition = composition,
+                    prs = prs,
+                    onOpenMetric = onOpenAnalytics,
+                )
+            }
             item { LatestSnapshot(latest, composition, weightChange) { onOpenDetail(record.id) } }
             item { FfmiRankCard(composition?.ffmiNormalized) }
-            item { QuickActions(onNewRecord, onOpenAnalytics, onOpenPhotoProgress, onOpenStrength) }
+            item { QuickActions(onNewRecord, { onOpenAnalytics(ProgressMetric.WEIGHT) }, onOpenPhotoProgress, onOpenStrength) }
             item { RecompositionCard(recomp, recompStart?.second) }
             item { PersonalRecordsCard(prs, onOpenStrength) }
             item {
@@ -214,7 +225,7 @@ fun DashboardScreen(
                 }
                 AnimatedVisibility(toolsOpen, enter = fadeIn() + slideInVertically { it / 3 }) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 12.dp)) {
-                        ToolRow("Análisis de progreso", "Gráficos y tendencias por período", Routes.ANALYTICS, onOpenCalc)
+                        ToolRow("Análisis de progreso", "Gráficos y tendencias por período", Routes.analytics(), onOpenCalc)
                         ToolRow("Comparar progreso", "Fotos actuales vs período anterior", Routes.PHOTO_PROGRESS, onOpenCalc)
                         ToolRow("Recomposición corporal", "Grasa y masa magra, inicio vs actual", Routes.CALC_RECOMP, onOpenCalc)
                         ToolRow("FFMI", "Composición corporal y nivel", Routes.CALC_FFMI, onOpenCalc)
@@ -251,6 +262,66 @@ fun DashboardScreen(
     }
 }
 
+@Composable
+private fun DashboardWatchlistCard(
+    metrics: List<ProgressMetric>,
+    record: MeasurementRecordEntity,
+    composition: BodyComposition.Composition?,
+    prs: com.tapelog.app.domain.StrengthPrs,
+    onOpenMetric: (ProgressMetric) -> Unit,
+) {
+    if (metrics.isEmpty()) return
+    SectionCard(title = "Tus métricas") {
+        Text("Toca una métrica para abrir su gráfico histórico.", color = TapeTextMuted, style = tabularBody)
+        metrics.forEach { metric ->
+            val value = watchlistValue(metric, record, composition, prs)
+            Row(
+                Modifier.fillMaxWidth()
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable { onOpenMetric(metric) }
+                    .padding(vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(metric.label, color = TapeTextMuted, style = tabularBody, modifier = Modifier.weight(1f))
+                Text(
+                    when {
+                        value == null -> "--"
+                        metric.unit.isBlank() -> Format.num(value)
+                        else -> "${Format.num(value)} ${metric.unit}"
+                    },
+                    color = if (value == null) TapeTextMuted else TapeText,
+                    style = tabularBody,
+                    fontWeight = FontWeight.Medium,
+                )
+                Spacer(Modifier.size(6.dp))
+                Icon(Icons.Default.ChevronRight, null, tint = TapeTextMuted, modifier = Modifier.size(16.dp))
+            }
+        }
+    }
+}
+
+private fun watchlistValue(
+    metric: ProgressMetric,
+    record: MeasurementRecordEntity,
+    composition: BodyComposition.Composition?,
+    prs: com.tapelog.app.domain.StrengthPrs,
+): Double? = when (metric) {
+    ProgressMetric.WEIGHT -> record.weightKg
+    ProgressMetric.BODY_FAT -> record.effectivePgc
+    ProgressMetric.FFMI -> composition?.ffmiNormalized
+    ProgressMetric.FFM -> composition?.ffmKg
+    ProgressMetric.CHEST -> record.chestCm
+    ProgressMetric.WAIST -> record.waistCm
+    ProgressMetric.ARM -> record.armCm
+    ProgressMetric.FOREARM -> record.forearmCm
+    ProgressMetric.THIGH -> record.thighCm
+    ProgressMetric.CALF -> record.calfCm
+    ProgressMetric.BENCH -> prs.bench.valueKg
+    ProgressMetric.SQUAT -> prs.squat.valueKg
+    ProgressMetric.DEADLIFT -> prs.deadlift.valueKg
+    ProgressMetric.SBD_TOTAL -> prs.total.valueKg
+}
+
 @Composable private fun LatestSnapshot(latest: RecordWithPhotos, composition: BodyComposition.Composition?, change: Double?, onOpen: () -> Unit) {
     val record = latest.record
     Card(Modifier.fillMaxWidth().clickable(onClick = onOpen), colors = CardDefaults.cardColors(containerColor = TapeSurfaceVariant), shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, TapeOutline)) {
@@ -285,7 +356,7 @@ fun DashboardScreen(
 @Composable private fun QuickActions(onNew: () -> Unit, onAnalytics: () -> Unit, onPhotos: () -> Unit, onStrength: () -> Unit) {
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
         ActionTile("Nuevo", Icons.Default.Add, TapeYellow, onNew, Modifier.weight(1f))
-        ActionTile("Análisis", Icons.Default.ShowChart, TapeBlue, onAnalytics, Modifier.weight(1f))
+        ActionTile("Análisis", Icons.AutoMirrored.Filled.ShowChart, TapeBlue, onAnalytics, Modifier.weight(1f))
         ActionTile("Fotos", Icons.Default.PhotoLibrary, TapeGreen, onPhotos, Modifier.weight(1f))
         ActionTile("Fuerza", Icons.Default.FitnessCenter, TapeYellow, onStrength, Modifier.weight(1f))
     }
@@ -351,7 +422,7 @@ fun DashboardScreen(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Ver Strength Records", color = TapeBlue, style = tabularBody)
             Spacer(Modifier.size(4.dp))
-            Icon(Icons.Default.ArrowForward, null, tint = TapeBlue, modifier = Modifier.size(16.dp))
+            Icon(Icons.AutoMirrored.Filled.ArrowForward, null, tint = TapeBlue, modifier = Modifier.size(16.dp))
         }
     }
 }
@@ -387,7 +458,7 @@ fun DashboardScreen(
             Text(label, color = TapeText)
             Text(description, color = TapeTextMuted, style = tabularBody)
         }
-        Icon(Icons.Default.ArrowForward, null, tint = TapeTextMuted, modifier = Modifier.size(18.dp))
+        Icon(Icons.AutoMirrored.Filled.ArrowForward, null, tint = TapeTextMuted, modifier = Modifier.size(18.dp))
     }
 }
 

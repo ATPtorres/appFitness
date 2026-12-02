@@ -1,5 +1,7 @@
 package com.tapelog.app.ui.nav
 
+import com.tapelog.app.domain.ProgressMetric
+
 object Routes {
     const val DASHBOARD = "dashboard"
     const val HISTORY = "history"
@@ -11,6 +13,7 @@ object Routes {
     const val PHOTO_VIEWER = "viewer/{photoId}"
 
     const val ANALYTICS = "analytics"
+    const val ANALYTICS_PATTERN = "analytics?metric={metric}"
     const val PHOTO_PROGRESS = "photo_progress"
     const val CALC_RECOMP = "calc_recomp"
     const val STRENGTH_EDIT = "strength/edit/{strengthId}"
@@ -23,10 +26,12 @@ object Routes {
     const val CALC_MISC = "calc_misc"
 
     const val CALC_MENU = "calc_menu"
+    const val DASHBOARD_CUSTOMIZE = "dashboard_customize"
     const val SETTINGS = "settings"
 
     fun edit(recordId: Long) = "edit/$recordId"
     fun detail(recordId: Long) = "detail/$recordId"
     fun viewer(photoId: Long) = "viewer/$photoId"
     fun strengthEdit(strengthId: Long) = "strength/edit/$strengthId"
+    fun analytics(metric: ProgressMetric = ProgressMetric.WEIGHT) = "$ANALYTICS?metric=${metric.name}"
 }

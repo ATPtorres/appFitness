@@ -14,6 +14,7 @@ import com.tapelog.app.data.local.WorkoutExerciseEntity
 import com.tapelog.app.data.local.WorkoutSessionEntity
 import com.tapelog.app.data.local.WorkoutSetEntity
 import com.tapelog.app.domain.WorkoutSummary
+import com.tapelog.app.domain.model.MuscleGroup
 import com.tapelog.app.domain.model.WeightUnit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -111,7 +112,7 @@ class WorkoutViewModel(
         refresh()
     }
 
-    fun createExercise(name: String, muscle: String?, notes: String = "") = launchAction {
+    fun createExercise(name: String, muscle: MuscleGroup, notes: String = "") = launchAction {
         repository.createExercise(name, muscle, notes)
         refresh()
     }

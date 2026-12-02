@@ -8,6 +8,7 @@ import com.tapelog.app.data.local.TapelogDatabase
 import com.tapelog.app.data.local.WorkoutExerciseEntity
 import com.tapelog.app.data.local.WorkoutSessionEntity
 import com.tapelog.app.data.local.WorkoutSetEntity
+import com.tapelog.app.domain.model.MuscleGroup
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -27,7 +28,7 @@ class WorkoutDaoPersistenceTest {
             .build()
         try {
             val dao = database.workoutDao()
-            val exerciseId = dao.insertExercise(ExerciseEntity(name = "Press banca", primaryMuscle = "Pecho"))
+            val exerciseId = dao.insertExercise(ExerciseEntity(name = "Press banca", primaryMuscle = MuscleGroup.CHEST.name))
             val sessionId = dao.insertSession(WorkoutSessionEntity(unit = "KG"))
             val itemId = dao.insertSessionExercise(
                 WorkoutExerciseEntity(sessionId = sessionId, exerciseId = exerciseId, orderIndex = 0)
@@ -47,6 +48,7 @@ class WorkoutDaoPersistenceTest {
             val items = dao.sessionExercises(sessionId)
             assertEquals(1, items.size)
             assertEquals("Press banca", items.single().exercise.name)
+            assertEquals(MuscleGroup.CHEST, items.single().exercise.muscleGroup)
             assertEquals(60.0, items.single().sets.single().weightKg!!, 0.0001)
             assertEquals(8.0, items.single().sets.single().rpe!!, 0.0001)
         } finally {

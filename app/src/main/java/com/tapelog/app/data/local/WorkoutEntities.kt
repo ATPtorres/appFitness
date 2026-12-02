@@ -7,6 +7,7 @@ import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import androidx.room.Relation
+import com.tapelog.app.domain.model.MuscleGroup
 
 @Entity(
     tableName = "workout_exercises",
@@ -15,11 +16,15 @@ import androidx.room.Relation
 data class ExerciseEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val name: String,
-    val primaryMuscle: String? = null,
+    /** Identificador estable de [MuscleGroup]; obligatorio desde la versión 7. */
+    val primaryMuscle: String = MuscleGroup.DEFAULT.name,
     val notes: String = "",
     val isArchived: Boolean = false,
     val createdAt: Long = System.currentTimeMillis(),
-)
+) {
+    /** Vista tipada del grupo muscular almacenado. */
+    val muscleGroup: MuscleGroup get() = MuscleGroup.fromLegacy(primaryMuscle)
+}
 
 @Entity(
     tableName = "workout_sessions",

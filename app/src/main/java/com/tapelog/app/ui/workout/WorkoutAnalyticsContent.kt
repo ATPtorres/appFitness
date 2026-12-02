@@ -18,6 +18,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.tapelog.app.core.Format
 import com.tapelog.app.core.TapeTextMuted
@@ -60,19 +61,42 @@ fun WorkoutAnalyticsContent(rows: List<WorkoutAnalyticsSetRow>, sessions: List<W
             }
             Text("Volumen = peso × repeticiones. Solo se cuentan series efectivas completadas.", color = TapeTextMuted)
         }
-        SectionCard(title = "Volumen por músculo principal") {
-            Text("La asignación utiliza únicamente el músculo principal configurado en cada ejercicio.", color = TapeTextMuted)
+        SectionCard(title = "Series semanales por grupo muscular") {
+            Text("Semana actual, de lunes a hoy. Solo se cuentan series efectivas completadas.", color = TapeTextMuted)
+            if (summary.weeklyMuscleSets.isEmpty()) {
+                Text("Aún no hay series efectivas esta semana.", color = TapeTextMuted, modifier = Modifier.padding(top = 8.dp))
+            } else {
+                val maxWeeklySets = max(1, summary.weeklyMuscleSets.maxOf { it.effectiveSets })
+                summary.weeklyMuscleSets.forEach { muscle ->
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(top = 10.dp)) {
+                        Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                            Text(muscle.muscle.displayName)
+                            Text("${muscle.effectiveSets} series")
+                        }
+                        Box(Modifier.fillMaxWidth().height(9.dp).background(androidx.compose.material3.MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(8.dp))) {
+                            Box(
+                                Modifier.fillMaxWidth(muscle.effectiveSets.toFloat() / maxWeeklySets).height(9.dp)
+                                    .background(Color(muscle.muscle.color), RoundedCornerShape(8.dp))
+                            )
+                        }
+                        Text("${Format.num(muscle.volumeKg)} kg de volumen", color = TapeTextMuted)
+                    }
+                }
+            }
+        }
+        SectionCard(title = "Volumen por grupo muscular") {
+            Text("Corresponde al periodo seleccionado y al músculo principal de cada ejercicio.", color = TapeTextMuted)
             val maxSets = max(1, summary.muscles.maxOfOrNull { it.effectiveSets } ?: 1)
             summary.muscles.forEach { muscle ->
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(top = 10.dp)) {
                     Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                        Text(muscle.muscle)
+                        Text(muscle.muscle.displayName)
                         Text("${muscle.effectiveSets} series · ${muscle.sessions} sesiones")
                     }
                     Box(Modifier.fillMaxWidth().height(9.dp).background(androidx.compose.material3.MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(8.dp))) {
                         Box(
                             Modifier.fillMaxWidth(muscle.effectiveSets.toFloat() / maxSets).height(9.dp)
-                                .background(androidx.compose.material3.MaterialTheme.colorScheme.primary, RoundedCornerShape(8.dp))
+                                .background(Color(muscle.muscle.color), RoundedCornerShape(8.dp))
                         )
                     }
                     Text("${Format.num(muscle.volumeKg)} kg de volumen", color = TapeTextMuted)
