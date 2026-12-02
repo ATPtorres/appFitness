@@ -71,6 +71,19 @@ class WorkoutRoutineRepository(
         touch(routineId)
     }
 
+    suspend fun toggleSuperset(routineId: Long, itemId: Long) {
+        val items = routineDao.exercisesForRoutine(routineId).sortedBy { it.orderIndex }
+        val index = items.indexOfFirst { it.id == itemId }
+        require(index >= 0 && index + 1 < items.size) { "Añade otro ejercicio debajo para formar una superserie." }
+        val first = items[index]
+        val second = items[index + 1]
+        val group = first.supersetGroupId ?: second.supersetGroupId ?: "RT-$routineId-${first.id}"
+        val remove = first.supersetGroupId != null && first.supersetGroupId == second.supersetGroupId
+        routineDao.updateRoutineExercise(first.copy(supersetGroupId = if (remove) null else group))
+        routineDao.updateRoutineExercise(second.copy(supersetGroupId = if (remove) null else group))
+        touch(routineId)
+    }
+
     suspend fun removeExercise(item: WorkoutRoutineExerciseEntity) {
         routineDao.deleteRoutineExercise(item.id)
         routineDao.exercisesForRoutine(item.routineId).forEachIndexed { index, entry ->
