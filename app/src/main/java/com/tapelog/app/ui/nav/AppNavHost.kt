@@ -103,7 +103,7 @@ fun AppNavHost() {
             }
             composable(Routes.WORKOUTS) {
                 val workoutViewModel: WorkoutViewModel = viewModel(
-                    factory = WorkoutViewModelFactory(app.container.workoutRepository, app.container.profileStore)
+                    factory = WorkoutViewModelFactory(app.container.workoutRepository, app.container.profileStore, app.container.workoutRoutineRepository)
                 )
                 WorkoutsScreen(workoutViewModel)
             }
