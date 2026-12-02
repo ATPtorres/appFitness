@@ -6,6 +6,7 @@ import com.tapelog.app.data.PhotoManager
 import com.tapelog.app.data.ProfileStore
 import com.tapelog.app.data.RecordRepository
 import com.tapelog.app.data.WorkoutRepository
+import com.tapelog.app.data.WorkoutRoutineRepository
 import com.tapelog.app.data.local.TapelogDatabase
 
 /** Contenedor de dependencias mínimo, sin inyección externa (app personal offline). */
@@ -15,6 +16,7 @@ class AppContainer(context: Application) {
     val profileStore = ProfileStore(context)
     val repository = RecordRepository(db.recordDao(), photoManager)
     val workoutRepository = WorkoutRepository(db.workoutDao(), db)
+    val workoutRoutineRepository = WorkoutRoutineRepository(db.workoutRoutineDao(), db.workoutDao(), db)
     val backupManager = BackupManager(db.recordDao(), photoManager, workoutRepository, context)
 }
 
