@@ -5,6 +5,9 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.tapelog.app.data.ProfileStore
 import com.tapelog.app.data.WorkoutRepository
+import com.tapelog.app.data.WorkoutRoutineRepository
+import com.tapelog.app.data.local.WorkoutRoutineWithExercises
+import com.tapelog.app.data.local.WorkoutRoutineExerciseEntity
 import com.tapelog.app.data.local.ExerciseEntity
 import com.tapelog.app.data.local.WorkoutExerciseEntity
 import com.tapelog.app.data.local.WorkoutSessionEntity
@@ -27,6 +30,7 @@ data class WorkoutExerciseUiItem(
 data class WorkoutUiState(
     val exercises: List<ExerciseEntity> = emptyList(),
     val sessions: List<WorkoutSessionEntity> = emptyList(),
+    val routines: List<WorkoutRoutineWithExercises> = emptyList(),
     val activeSession: WorkoutSessionEntity? = null,
     val sessionItems: List<WorkoutExerciseUiItem> = emptyList(),
     val preferredUnit: WeightUnit = WeightUnit.KG,
@@ -36,6 +40,7 @@ data class WorkoutUiState(
 class WorkoutViewModel(
     private val repository: WorkoutRepository,
     private val profileStore: ProfileStore,
+    private val routineRepository: WorkoutRoutineRepository,
 ) : ViewModel() {
     private val _state = MutableStateFlow(WorkoutUiState())
     val state: StateFlow<WorkoutUiState> = _state.asStateFlow()
@@ -48,7 +53,40 @@ class WorkoutViewModel(
                 _state.value = _state.value.copy(exercises = exercises, sessions = sessions, preferredUnit = unit)
             }
         }
+        viewModelScope.launch {
+            routineRepository.routines.collect { routines ->
+                _state.value = _state.value.copy(routines = routines)
+            }
+        }
         refreshActiveSession()
+    }
+
+    fun createRoutine(name: String) = launchAction { routineRepository.createRoutine(name) }
+
+    fun duplicateRoutine(id: Long) = launchAction { routineRepository.duplicateRoutine(id) }
+
+    fun deleteRoutine(id: Long) = launchAction { routineRepository.deleteRoutine(id) }
+
+    fun addExerciseToRoutine(routineId: Long, exerciseId: Long) = launchAction {
+        routineRepository.addExercise(routineId, exerciseId)
+    }
+
+    fun startRoutine(routineId: Long) = launchAction {
+        routineRepository.startRoutine(routineId, profileStore.profile.first().preferredUnit.name)
+        refresh()
+    }
+
+    fun toggleSuperset(item: WorkoutExerciseEntity) = launchAction {
+        val session = _state.value.activeSession ?: return@launchAction
+        val items = _state.value.sessionItems
+        val index = items.indexOfFirst { it.item.id == item.id }
+        if (index < 0 || index + 1 >= items.size) error("Añade otro ejercicio debajo para formar una superserie.")
+        val next = items[index + 1].item
+        val group = item.supersetGroupId ?: next.supersetGroupId ?: "SS-${session.id}-${item.id}"
+        val remove = item.supersetGroupId != null && item.supersetGroupId == next.supersetGroupId
+        repository.setSupersetGroup(item, if (remove) null else group)
+        repository.setSupersetGroup(next, if (remove) null else group)
+        refresh()
     }
 
     fun startSession() = launchAction {
@@ -141,6 +179,6 @@ class WorkoutViewModelFactory(
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
         require(modelClass.isAssignableFrom(WorkoutViewModel::class.java))
-        return WorkoutViewModel(repository, profileStore) as T
+        return WorkoutViewModel(repository, profileStore, routineRepository) as T
     }
 }
