@@ -55,10 +55,10 @@ data class PhotoDto(val recordId: Long, val fileName: String, val createdAt: Lon
 data class ExerciseDto(val id: Long, val name: String, val primaryMuscle: String? = null, val notes: String = "", val isArchived: Boolean = false, val createdAt: Long)
 
 @Serializable
-data class WorkoutSessionDto(val id: Long, val startedAt: Long, val endedAt: Long? = null, val status: String, val unit: String, val notes: String = "")
+data class WorkoutSessionDto(val id: Long, val startedAt: Long, val endedAt: Long? = null, val status: String, val unit: String, val notes: String = "", val pausedAt: Long? = null, val totalPausedMillis: Long = 0, val restEndAt: Long? = null, val restRemainingMillis: Long? = null)
 
 @Serializable
-data class WorkoutExerciseDto(val id: Long, val sessionId: Long, val exerciseId: Long, val orderIndex: Int, val notes: String = "", val supersetGroupId: String? = null)
+data class WorkoutExerciseDto(val id: Long, val sessionId: Long, val exerciseId: Long, val orderIndex: Int, val notes: String = "", val supersetGroupId: String? = null, val restSeconds: Int = 90)
 
 @Serializable
 data class WorkoutSetDto(val id: Long, val workoutExerciseId: Long, val setNumber: Int, val weightKg: Double? = null, val repetitions: Int? = null, val rpe: Double? = null, val rir: Double? = null, val isCompleted: Boolean = false, val completedAt: Long? = null, val setType: String = "EFFECTIVE")
@@ -71,7 +71,7 @@ data class WorkoutRoutineExerciseDto(val id: Long, val routineId: Long, val exer
 
 @Serializable
 data class BackupDto(
-    val version: Int = 3,
+    val version: Int = 4,
     val exportedAt: Long,
     val records: List<RecordDto>,
     val photos: List<PhotoDto>,
@@ -119,10 +119,10 @@ class BackupManager(
                 ExerciseDto(it.id, it.name, it.primaryMuscle, it.notes, it.isArchived, it.createdAt)
             },
             workoutSessions = workoutRepository.allSessionsForBackup().map {
-                WorkoutSessionDto(it.id, it.startedAt, it.endedAt, it.status, it.unit, it.notes)
+                WorkoutSessionDto(it.id, it.startedAt, it.endedAt, it.status, it.unit, it.notes, it.pausedAt, it.totalPausedMillis, it.restEndAt, it.restRemainingMillis)
             },
             sessionExercises = workoutRepository.allSessionExercisesForBackup().map {
-                WorkoutExerciseDto(it.id, it.sessionId, it.exerciseId, it.orderIndex, it.notes, it.supersetGroupId)
+                WorkoutExerciseDto(it.id, it.sessionId, it.exerciseId, it.orderIndex, it.notes, it.supersetGroupId, it.restSeconds)
             },
             workoutSets = workoutRepository.allSetsForBackup().map {
                 WorkoutSetDto(it.id, it.workoutExerciseId, it.setNumber, it.weightKg, it.repetitions, it.rpe, it.rir, it.isCompleted, it.completedAt, it.setType)
@@ -198,7 +198,7 @@ class BackupManager(
         }
         require(manifest.size() > 0) { "El archivo no contiene backup.json." }
         val dto = json.decodeFromString(BackupDto.serializer(), manifest.toByteArray().decodeToString())
-        require(dto.version in 1..3) { "Versión de respaldo no compatible: ${dto.version}." }
+        require(dto.version in 1..4) { "Versión de respaldo no compatible: ${dto.version}." }
         require(dto.records.size <= 2000) { "Demasiados registros." }
         require(dto.photos.size <= 2000) { "Demasiadas fotografías." }
         val ids = dto.records.map { it.id }
@@ -226,10 +226,13 @@ class BackupManager(
             require(dto.exercises.all { it.name.isNotBlank() && it.name.length <= 80 }) { "Nombres de ejercicios inválidos." }
             require(dto.workoutSessions.all {
                 it.startedAt > 0 && (it.endedAt == null || it.endedAt >= it.startedAt) &&
-                    it.status in setOf("ACTIVE", "COMPLETED") && it.unit in setOf("KG", "LB")
+                    it.status in setOf("ACTIVE", "COMPLETED") && it.unit in setOf("KG", "LB") &&
+                    (it.pausedAt == null || it.pausedAt >= it.startedAt) && it.totalPausedMillis >= 0L &&
+                    (it.restEndAt == null || it.restEndAt >= 0L) && (it.restRemainingMillis == null || it.restRemainingMillis >= 0L) &&
+                    (it.restEndAt == null || it.restRemainingMillis == null)
             }) { "El respaldo contiene sesiones inválidas." }
             require(dto.sessionExercises.all {
-                it.sessionId in sessionIds && it.exerciseId in exerciseIds && it.orderIndex >= 0
+                it.sessionId in sessionIds && it.exerciseId in exerciseIds && it.orderIndex >= 0 && it.restSeconds in 0..3600
             }) { "El respaldo contiene relaciones de ejercicios inválidas." }
             require(dto.workoutSets.all {
                 it.workoutExerciseId in sessionExerciseIds && it.setNumber > 0 &&
@@ -275,10 +278,10 @@ class BackupManager(
                         ExerciseEntity(it.id, it.name, it.primaryMuscle, it.notes, it.isArchived, it.createdAt)
                     },
                     sessions = dto.workoutSessions.map {
-                        WorkoutSessionEntity(it.id, it.startedAt, it.endedAt, it.status, it.unit, it.notes)
+                        WorkoutSessionEntity(it.id, it.startedAt, it.endedAt, it.status, it.unit, it.notes, it.pausedAt, it.totalPausedMillis, it.restEndAt, it.restRemainingMillis)
                     },
                     sessionExercises = dto.sessionExercises.map {
-                        WorkoutExerciseEntity(it.id, it.sessionId, it.exerciseId, it.orderIndex, it.notes, it.supersetGroupId)
+                        WorkoutExerciseEntity(it.id, it.sessionId, it.exerciseId, it.orderIndex, it.notes, it.supersetGroupId, it.restSeconds)
                     },
                     sets = dto.workoutSets.map {
                         WorkoutSetEntity(it.id, it.workoutExerciseId, it.setNumber, it.weightKg,
@@ -309,6 +312,12 @@ class BackupManager(
             }
             if (dto.version < 3) {
                 workoutRoutineRepository.restore(emptyList(), emptyList())
+            }
+            val activeSession = workoutRepository.activeSession()
+            if (activeSession?.restEndAt != null && activeSession.pausedAt == null) {
+                RestTimerNotifications.schedule(context, activeSession.id, activeSession.restEndAt)
+            } else {
+                RestTimerNotifications.cancel(context)
             }
         } catch (error: Throwable) {
             created.forEach(photoManager::delete)
