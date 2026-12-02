@@ -42,6 +42,8 @@ fun WorkoutsScreen(viewModel: WorkoutViewModel) {
     val state by viewModel.state.collectAsState()
     var showCreateExercise by remember { mutableStateOf(false) }
     var showAddExercise by remember { mutableStateOf(false) }
+    var showCreateRoutine by remember { mutableStateOf(false) }
+    var newRoutineName by remember { mutableStateOf("") }
 
     ScreenScaffold(title = "Entrenamientos") { padding ->
         LazyColumn(
@@ -55,6 +57,35 @@ fun WorkoutsScreen(viewModel: WorkoutViewModel) {
                         Spacer(Modifier.height(8.dp))
                         Button(onClick = viewModel::startSession, modifier = Modifier.fillMaxWidth()) {
                             Text("Empezar nuevo entrenamiento")
+                        }
+                    }
+                }
+                item {
+                    SectionCard(title = "Rutinas") {
+                        OutlinedButton(onClick = { showCreateRoutine = true }, modifier = Modifier.fillMaxWidth()) {
+                            Text("Crear rutina")
+                        }
+                        if (state.routines.isEmpty()) Text("Guarda plantillas para iniciar entrenamientos más rápido.", color = TapeTextMuted)
+                        state.routines.forEach { routine ->
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(routine.routine.name)
+                                if (routine.routine.notes.isNotBlank()) Text(routine.routine.notes, color = TapeTextMuted)
+                                routine.exercises.sortedBy { it.orderIndex }.forEach { template ->
+                                    val exerciseName = state.exercises.firstOrNull { it.id == template.exerciseId }?.name ?: "Ejercicio"
+                                    Text("• $exerciseName · ${template.targetSets} × ${template.targetReps}")
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    TextButton(onClick = { viewModel.startRoutine(routine.routine.id) }) { Text("Iniciar") }
+                                    TextButton(onClick = { viewModel.duplicateRoutine(routine.routine.id) }) { Text("Duplicar") }
+                                    TextButton(onClick = { viewModel.deleteRoutine(routine.routine.id) }) { Text("Eliminar") }
+                                }
+                                Text("Añadir ejercicio:")
+                                state.exercises.forEach { exercise ->
+                                    TextButton(onClick = { viewModel.addExerciseToRoutine(routine.routine.id, exercise.id) }) {
+                                        Text("+ ${exercise.name}")
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -127,6 +158,8 @@ fun WorkoutsScreen(viewModel: WorkoutViewModel) {
                         onSaveNote = { viewModel.saveExerciseNote(item.item, it) },
                         onSaveSet = viewModel::saveSet,
                         onCompleteSet = viewModel::completeSet,
+                        onToggleSetType = viewModel::toggleSetType,
+                        onToggleSuperset = { viewModel.toggleSuperset(item.item) },
                     )
                 }
             }
@@ -143,6 +176,21 @@ fun WorkoutsScreen(viewModel: WorkoutViewModel) {
         }
     }
 
+    if (showCreateRoutine) {
+        AlertDialog(
+            onDismissRequest = { showCreateRoutine = false },
+            title = { Text("Nueva rutina") },
+            text = { OutlinedTextField(newRoutineName, { newRoutineName = it }, label = { Text("Nombre") }, singleLine = true) },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.createRoutine(newRoutineName)
+                    newRoutineName = ""
+                    showCreateRoutine = false
+                }, enabled = newRoutineName.isNotBlank()) { Text("Crear") }
+            },
+            dismissButton = { TextButton(onClick = { showCreateRoutine = false }) { Text("Cancelar") } },
+        )
+    }
     if (showCreateExercise) {
         CreateExerciseDialog(
             onDismiss = { showCreateExercise = false },
@@ -200,6 +248,7 @@ private fun WorkoutExerciseCard(
             minLines = 2,
         )
         TextButton(onClick = { onSaveNote(exerciseNote) }) { Text("Guardar nota") }
+        TextButton(onClick = onToggleSuperset) { Text(if (item.item.supersetGroupId == null) "Vincular con el siguiente (superserie)" else "Quitar de superserie") }
         item.sets.forEach { set ->
             WorkoutSetEditor(
                 set = set,
@@ -238,7 +287,10 @@ private fun WorkoutSetEditor(
 
     Card(colors = CardDefaults.cardColors()) {
         Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("Serie " + set.setNumber + if (set.isCompleted) " · Completada" else "")
+            Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                Text((if (set.setType == WorkoutSetEntity.TYPE_WARMUP) "Calentamiento " else "Efectiva ") + set.setNumber + if (set.isCompleted) " · Completada" else "")
+                TextButton(onClick = { onToggleType(set) }, enabled = !set.isCompleted) { Text("Cambiar tipo") }
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 OutlinedTextField(
                     value = weight,
