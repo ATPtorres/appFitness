@@ -43,14 +43,15 @@ class WorkoutRepository(
         dao.updateSession(session.copy(unit = if (unit == "LB") "LB" else "KG"))
     }
 
-    suspend fun addExercise(sessionId: Long, exerciseId: Long): Long {
+    suspend fun addExercise(sessionId: Long, exerciseId: Long, restSeconds: Int = 90): Long {
+        require(restSeconds in 0..3600) { "El descanso debe estar entre 0 y 3600 segundos." }
         require(dao.getSession(sessionId)?.status == WorkoutSessionEntity.STATUS_ACTIVE) {
             "No hay un entrenamiento activo."
         }
         require(dao.getExercise(exerciseId) != null) { "El ejercicio ya no está disponible." }
         val order = dao.nextExerciseOrder(sessionId)
         val itemId = dao.insertSessionExercise(
-            WorkoutExerciseEntity(sessionId = sessionId, exerciseId = exerciseId, orderIndex = order)
+            WorkoutExerciseEntity(sessionId = sessionId, exerciseId = exerciseId, orderIndex = order, restSeconds = restSeconds)
         )
         dao.insertSet(WorkoutSetEntity(workoutExerciseId = itemId, setNumber = 1))
         return itemId
@@ -58,6 +59,11 @@ class WorkoutRepository(
 
     suspend fun setSupersetGroup(item: WorkoutExerciseEntity, groupId: String?) {
         dao.updateSessionExercise(item.copy(supersetGroupId = groupId))
+    }
+
+    suspend fun setExerciseRest(item: WorkoutExerciseEntity, seconds: Int) {
+        require(seconds in 0..3600) { "El descanso debe estar entre 0 y 3600 segundos." }
+        dao.updateSessionExercise(item.copy(restSeconds = seconds))
     }
 
     suspend fun saveExerciseNote(item: WorkoutExerciseEntity, note: String) {
