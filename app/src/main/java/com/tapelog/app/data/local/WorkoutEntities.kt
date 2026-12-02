@@ -33,7 +33,7 @@ data class WorkoutSessionEntity(
     val unit: String = "KG",
     val notes: String = "",
     val pausedAt: Long? = null,
-    val totalPausedMillis: Long = 0,
+    @ColumnInfo(defaultValue = "0") val totalPausedMillis: Long = 0,
     val restEndAt: Long? = null,
     val restRemainingMillis: Long? = null,
 ) {
@@ -68,7 +68,7 @@ data class WorkoutExerciseEntity(
     val orderIndex: Int,
     val notes: String = "",
     val supersetGroupId: String? = null,
-    val restSeconds: Int = 90,
+    @ColumnInfo(defaultValue = "90") val restSeconds: Int = 90,
 )
 
 @Entity(
