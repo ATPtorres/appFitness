@@ -14,6 +14,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Button
@@ -26,6 +29,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -123,10 +127,17 @@ fun StatBlock(label: String, value: String, unit: String, modifier: Modifier = M
 
 @Composable
 fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+    val interactionSource = androidx.compose.runtime.remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
     Button(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.fillMaxWidth(),
+        interactionSource = interactionSource,
+        modifier = modifier.fillMaxWidth().graphicsLayer {
+            val scale = if (pressed) 0.98f else 1f
+            scaleX = scale
+            scaleY = scale
+        },
         colors = ButtonDefaults.buttonColors(containerColor = TapeYellow, contentColor = androidx.compose.ui.graphics.Color(0xFF1A1A1A)),
         shape = RoundedCornerShape(8.dp),
     ) { Text(text) }
@@ -134,10 +145,17 @@ fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifi
 
 @Composable
 fun RowButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+    val interactionSource = androidx.compose.runtime.remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
     OutlinedButton(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier,
+        interactionSource = interactionSource,
+        modifier = modifier.graphicsLayer {
+            val scale = if (pressed) 0.98f else 1f
+            scaleX = scale
+            scaleY = scale
+        },
         shape = RoundedCornerShape(8.dp),
         colors = ButtonDefaults.outlinedButtonColors(contentColor = TapeText),
     ) { Text(text) }
@@ -180,3 +198,4 @@ fun PhotoThumb(
         }
     }
 }
+

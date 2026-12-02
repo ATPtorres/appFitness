@@ -1,5 +1,10 @@
 package com.tapelog.app.ui.nav
 
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.core.tween
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.FitnessCenter
@@ -84,6 +89,10 @@ fun AppNavHost() {
             navController = navController,
             startDestination = Routes.DASHBOARD,
             modifier = Modifier.padding(padding),
+            enterTransition = { fadeIn(tween(180)) + slideInHorizontally(tween(220)) { it / 10 } },
+            exitTransition = { fadeOut(tween(140)) + slideOutHorizontally(tween(180)) { -it / 12 } },
+            popEnterTransition = { fadeIn(tween(180)) + slideInHorizontally(tween(220)) { -it / 10 } },
+            popExitTransition = { fadeOut(tween(140)) + slideOutHorizontally(tween(180)) { it / 12 } },
         ) {
             composable(Routes.DASHBOARD) {
                 DashboardScreen(
@@ -162,3 +171,4 @@ fun AppNavHost() {
         }
     }
 }
+
