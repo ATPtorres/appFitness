@@ -44,6 +44,9 @@ interface WorkoutRoutineDao {
     @Update
     suspend fun updateRoutineExercise(item: WorkoutRoutineExerciseEntity)
 
+    @Query("DELETE FROM workout_routine_exercises WHERE id = :id")
+    suspend fun deleteRoutineExercise(id: Long)
+
     @Query("SELECT * FROM workout_routines ORDER BY id")
     suspend fun allRoutinesForBackup(): List<WorkoutRoutineEntity>
 
