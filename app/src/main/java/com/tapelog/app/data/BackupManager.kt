@@ -304,6 +304,12 @@ class BackupManager(
                     )
                 }
             }
+            if (dto.version < 2) {
+                workoutRepository.restoreWorkoutData(emptyList(), emptyList(), emptyList(), emptyList())
+            }
+            if (dto.version < 3) {
+                workoutRoutineRepository.restore(emptyList(), emptyList())
+            }
         } catch (error: Throwable) {
             created.forEach(photoManager::delete)
             throw error
