@@ -11,5 +11,6 @@ data class WorkoutAnalyticsSetRow(
     val setType: String,
     val weightKg: Double?,
     val repetitions: Int?,
+    val rir: Double?,
     val completedAt: Long?,
 )

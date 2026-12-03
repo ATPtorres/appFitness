@@ -49,6 +49,8 @@ data class WorkoutAnalyticsSummary(
     val effectiveSets: Int = 0,
     val volumeKg: Double = 0.0,
     val averageDurationMinutes: Double? = null,
+    /** RIR medio de las series efectivas con RIR registrado. */
+    val averageRir: Double? = null,
     val muscles: List<MuscleAnalytics> = emptyList(),
     val weeklyTrend: List<WeeklyWorkoutTrend> = emptyList(),
     val weeklyMuscleSets: List<WeeklyMuscleSets> = emptyList(),
@@ -158,11 +160,13 @@ object WorkoutAnalyticsCalculator {
             .sortedByDescending { it.estimatedOneRmKg }
             .take(8)
 
+        val rirValues = selectedRows.mapNotNull { it.rir }
         return WorkoutAnalyticsSummary(
             sessions = completedSessions.size,
             effectiveSets = selectedRows.size,
             volumeKg = selectedRows.sumOf(::volume),
             averageDurationMinutes = durations.takeIf { it.isNotEmpty() }?.average(),
+            averageRir = rirValues.takeIf { it.isNotEmpty() }?.average(),
             muscles = muscles,
             weeklyTrend = trend,
             weeklyMuscleSets = weeklyMuscleSets,

@@ -54,4 +54,32 @@ class WorkoutTimerRepositoryTest {
             database.close()
         }
     }
+
+    @Test
+    fun everyRestPresetSchedulesTheExpectedRestWindow() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        listOf(30, 60, 90, 120, 180).forEach { seconds ->
+            val database = Room.inMemoryDatabaseBuilder(context, TapelogDatabase::class.java)
+                .allowMainThreadQueries()
+                .build()
+            try {
+                val dao = database.workoutDao()
+                val repository = WorkoutRepository(dao, database, context)
+                val exerciseId = dao.insertExercise(ExerciseEntity(name = "Ejercicio $seconds"))
+                val sessionId = repository.startSession("KG")
+                val itemId = repository.addExercise(sessionId, exerciseId, restSeconds = seconds)
+                val set = dao.setsForExercise(itemId).single()
+                repository.saveSet(set.copy(repetitions = 10), 50.0, "KG")
+                val before = System.currentTimeMillis()
+                val updated = repository.completeSet(set.id)
+                val window = updated.restEndAt!! - before
+                assertTrue(
+                    "Descanso $seconds fuera de rango: $window",
+                    window in (seconds * 1000L - 2_000L)..(seconds * 1000L + 2_000L),
+                )
+            } finally {
+                database.close()
+            }
+        }
+    }
 }

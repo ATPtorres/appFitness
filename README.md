@@ -10,12 +10,12 @@ automática de fotos, análisis de recomposición, ranking natural de FFMI y res
 |---|---|
 | Versión de la app | **1.2.0** (`versionCode 3`) |
 | minSdk / targetSdk / compileSdk | **26 / 35 / 35** |
-| Room | **2.7.2** → esquema **v7** exportado en `app/schemas/` |
-| Respaldo JSON | **v5** (acepta v1–v5) |
+| Room | **2.7.2** → esquema **v8** exportado en `app/schemas/` |
+| Respaldo JSON | **v6** (acepta v1–v6) |
 | Kotlin / AGP / KSP | 2.0.20 / 8.7.3 / 2.0.20-1.0.25 |
 | Compose BOM | 2024.09.03 (Material 3, tema oscuro) |
 | Gradle wrapper | 8.9 |
-| Pruebas | **63** (dominio puro, Room/Robolectric y migraciones) |
+| Pruebas | **79** (dominio puro, Room/Robolectric y migraciones) |
 
 ## 2. Stack y decisiones
 
@@ -109,13 +109,28 @@ Está integrado en el Dashboard, la calculadora de composición/FFMI y el detall
 Es una referencia educativa, no un diagnóstico.
 
 ### 3.9 Entrenamientos
-- Sesiones activas con pausa/reanudación, cambio de unidad kg/lb y notas.
-- Ejercicios, series con peso, reps, RPE/RIR, tipo de serie y supersets/circuitos.
+- Sesiones activas con pausa/reanudación, unidad independiente por ejercicio (kg/lb), notas y
+  descanso configurable por ejercicio.
+- Tarjetas de ejercicio plegables: al contraerlas muestran nombre, series completadas, volumen y
+  si hay récord personal.
 - Cada ejercicio exige un **músculo primario** elegido en un desplegable Material 3 de un
   catálogo fijo de 19 grupos; no se admite texto libre ni guardar sin músculo.
+- Series con columnas **S · Anterior · Peso · Reps · RIR · ✓**, sin desplazamiento horizontal:
+  números grandes, entradas rápidas y guardado automático.
+- Al completar una serie se marca con tarjeta verde, borde, check relleno, texto atenuado y una
+  animación breve; es imposible confundirla con una pendiente.
+- El RIR es el único indicador de esfuerzo (se eliminó el RPE de la interfaz, la base de datos y
+  los respaldos).
+- Eliminar un ejercicio de la sesión o de una rutina pide confirmación. Eliminar una serie con
+  datos también; la última serie y cualquier serie concreta se pueden borrar y se renumeran.
+- Reemplazar un ejercicio conserva series, peso, repeticiones, RIR y estado de completado.
+- Reordenar ejercicios con pulsación larga y arrastre, con vista previa en tiempo real y orden
+  persistido.
+- Descartar un entrenamiento activo pide confirmación y no genera historial, estadísticas ni PR.
 - Rutinas reutilizables con series, reps, peso sugerido y descanso.
-- Temporizador de descanso con aviso incluso con pantalla bloqueada.
-- Resumen al finalizar: duración, volumen, series efectivas y récords.
+- Temporizador de descanso con presets de 30/60/90/120/180 s, aviso repetido (3 veces), sonido
+  de alarma, vibración intermitente y notificación visible incluso con la pantalla bloqueada.
+- Resumen al finalizar: duración, volumen, series efectivas, RIR medio y récords.
 - Estadísticas de entrenamiento y comparación con la sesión anterior.
 
 ### 3.10 Herramientas
@@ -159,13 +174,13 @@ versión 7 reciben `UPPER_BACK` por defecto al migrar, sin pérdida de datos.
 
 ## 5. Modelo de datos
 
-### Room v7
+### Room v8
 - `records`: medidas, peso, PGC manual/calculado y columnas heredadas de 1RM.
 - `photos`: `recordId` (FK con borrado en cascada), ruta relativa, fecha y `photoType`.
 - `strength_records`: fecha, básicos y nota.
-- Tablas de entrenamiento: `workout_exercises` (con `primaryMuscle TEXT NOT NULL`),
-  `workout_sessions`, `session_exercises`, `workout_sets`, `workout_routines`,
-  `workout_routine_exercises`.
+- Tablas de entrenamiento: `workout_exercises` (con `primaryMuscle TEXT NOT NULL` y
+  `preferredUnit`), `workout_sessions`, `session_exercises` (con `unit`), `workout_sets` (RIR,
+  sin RPE), `workout_routines`, `workout_routine_exercises`.
 - DataStore: perfil (edad, sexo, estatura, actividad, unidad, barra, discos, referencia) y
   `dashboard_metrics` (orden de la lista de seguimiento).
 
@@ -182,19 +197,21 @@ compatibilidad de respaldos; la fuente de verdad de fuerza es `strength_records`
 | 4 → 5 | `strength_records` y copia automática de los 1RM existentes desde `records`. |
 | 5 → 6 | `photos.photoType TEXT NOT NULL DEFAULT 'UNKNOWN'`. |
 | 6 → 7 | Reconstrucción de `workout_exercises` con `primaryMuscle TEXT NOT NULL`; los nombres antiguos se mapean a IDs y lo desconocido pasa a `UPPER_BACK`, preservando sesiones, series y rutinas. |
+| 7 → 8 | `workout_exercises.preferredUnit`, `session_exercises.unit` y reconstrucción de `workout_sets` sin `rpe`. La unidad de cada ejercicio se hereda de su sesión más reciente. |
 
 El esquema se exporta a `app/schemas/` mediante KSP (`room.schemaLocation`). Las migraciones
-se prueban sobre SQLite real con Robolectric; la 6 → 7 verifica el mapeo, el `NOT NULL` y la
-integridad referencial de las tablas hijas.
+se prueban sobre SQLite real con Robolectric; la 6 → 7 verifica el mapeo y la 7 → 8 comprueba
+la retirada de RPE, la conservación de RIR y el relleno de unidades.
 
 ## 6. Respaldos y exportaciones
 
 ### ZIP
 - Contiene `backup.json` + todas las fotos de `filesDir/photos/`.
-- **Backup JSON v5:** incluye registros, fotos con tipo, entrenamientos (músculo como ID) y
-  Strength Records.
-- Importa versiones **1 a 5**. Los respaldos antiguos sin `strengthRecords` derivan los
-  Strength Records desde los 1RM heredados de los Body Records.
+- **Backup JSON v6:** incluye registros, fotos con tipo, entrenamientos (músculo como ID),
+  Strength Records y unidad preferida por ejercicio.
+- Importa versiones **1 a 6**. Los respaldos antiguos sin `strengthRecords` derivan los
+  Strength Records desde los 1RM heredados de los Body Records; los que no traen unidad
+  asumen kg.
 - Validaciones: tamaño máximo de 2000 registros y 2000 fotos, IDs únicos, nombres de archivo
   seguros, imágenes declaradas presentes y tipos de foto válidos.
 - Importar **reemplaza** el contenido actual; conviene exportar antes.
@@ -310,7 +327,10 @@ Rutas principales:
 ```
 Cubren FFMI, recomposición, PRs/fuerza, analítica de progreso, series semanales por músculo,
 catálogo de grupos musculares, lista de seguimiento y su persistencia en DataStore,
-repositorios Room, respaldos, navegación de la pestaña Inicio y migraciones 5 → 6 y 6 → 7.
+repositorios Room, respaldos, navegación de la pestaña Inicio y migraciones 5 → 6, 6 → 7 y 7 → 8.
+El módulo de entrenamientos añade pruebas de borrado de ejercicios y series, reemplazo,
+reordenación, unidades por ejercicio, descarte de sesión, precarga de series, temporizador de
+descanso, conversión kg/lb y persistencia de la sesión activa al reabrir la base.
 Las pruebas de Room/Robolectric usan una base en memoria o SQLite real.
 
 ### Release firmado

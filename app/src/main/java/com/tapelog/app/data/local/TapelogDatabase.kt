@@ -19,7 +19,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         WorkoutRoutineExerciseEntity::class,
         StrengthRecordEntity::class,
     ],
-    version = 7,
+    version = 8,
     exportSchema = true,
 )
 abstract class TapelogDatabase : RoomDatabase() {
@@ -286,6 +286,56 @@ abstract class TapelogDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Unidad por ejercicio y eliminación de RPE.
+         * - `workout_exercises.preferredUnit` conserva la preferencia entre sesiones; de fábrica
+         *   hereda la unidad de la última sesión que usó el ejercicio.
+         * - `session_exercises.unit` mantiene la unidad visible de cada ejercicio en la sesión.
+         * - `workout_sets` se reconstruye sin `rpe`: todo el sistema queda basado en RIR.
+         */
+        internal val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE workout_exercises ADD COLUMN preferredUnit TEXT NOT NULL DEFAULT 'KG'")
+                db.execSQL("""
+                    UPDATE workout_exercises SET preferredUnit = COALESCE((
+                        SELECT s.unit FROM session_exercises AS se
+                        INNER JOIN workout_sessions AS s ON s.id = se.sessionId
+                        WHERE se.exerciseId = workout_exercises.id
+                        ORDER BY COALESCE(s.endedAt, s.startedAt) DESC
+                        LIMIT 1
+                    ), 'KG')
+                """.trimIndent())
+                db.execSQL("ALTER TABLE session_exercises ADD COLUMN unit TEXT NOT NULL DEFAULT 'KG'")
+                db.execSQL("""
+                    UPDATE session_exercises SET unit = COALESCE((
+                        SELECT unit FROM workout_sessions WHERE id = sessionId
+                    ), 'KG')
+                """.trimIndent())
+
+                db.execSQL("""
+                    CREATE TABLE workout_sets_new (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        workoutExerciseId INTEGER NOT NULL,
+                        setNumber INTEGER NOT NULL,
+                        weightKg REAL,
+                        repetitions INTEGER,
+                        rir REAL,
+                        isCompleted INTEGER NOT NULL,
+                        completedAt INTEGER,
+                        setType TEXT NOT NULL DEFAULT 'EFFECTIVE',
+                        FOREIGN KEY(workoutExerciseId) REFERENCES session_exercises(id) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                """.trimIndent())
+                db.execSQL("""
+                    INSERT INTO workout_sets_new(id, workoutExerciseId, setNumber, weightKg, repetitions, rir, isCompleted, completedAt, setType)
+                    SELECT id, workoutExerciseId, setNumber, weightKg, repetitions, rir, isCompleted, completedAt, setType FROM workout_sets
+                """.trimIndent())
+                db.execSQL("DROP TABLE workout_sets")
+                db.execSQL("ALTER TABLE workout_sets_new RENAME TO workout_sets")
+                db.execSQL("CREATE INDEX index_workout_sets_workoutExerciseId ON workout_sets(workoutExerciseId)")
+            }
+        }
+
         @Volatile private var INSTANCE: TapelogDatabase? = null
 
         fun get(context: Context): TapelogDatabase =
@@ -295,7 +345,7 @@ abstract class TapelogDatabase : RoomDatabase() {
                     TapelogDatabase::class.java,
                     "tapelog.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
                     .build()
                     .also { INSTANCE = it }
             }

@@ -39,7 +39,7 @@ class WorkoutDaoPersistenceTest {
                     setNumber = 1,
                     weightKg = 60.0,
                     repetitions = 10,
-                    rpe = 8.0,
+                    rir = 2.0,
                     isCompleted = true,
                     completedAt = 200L,
                 )
@@ -50,7 +50,7 @@ class WorkoutDaoPersistenceTest {
             assertEquals("Press banca", items.single().exercise.name)
             assertEquals(MuscleGroup.CHEST, items.single().exercise.muscleGroup)
             assertEquals(60.0, items.single().sets.single().weightKg!!, 0.0001)
-            assertEquals(8.0, items.single().sets.single().rpe!!, 0.0001)
+            assertEquals(2.0, items.single().sets.single().rir!!, 0.0001)
         } finally {
             database.close()
         }

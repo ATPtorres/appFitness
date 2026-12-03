@@ -77,7 +77,7 @@ class WorkoutAnalyticsCalculatorTest {
         weight: Double,
         reps: Int,
         at: Long,
-    ) = WorkoutAnalyticsSetRow(id, now - 10_000, now, id, name, muscle.name, "EFFECTIVE", weight, reps, at)
+    ) = WorkoutAnalyticsSetRow(id, now - 10_000, now, id, name, muscle.name, "EFFECTIVE", weight, reps, null, at)
 
     private fun session(id: Long, start: Long, end: Long) =
         WorkoutSessionEntity(id = id, startedAt = start, endedAt = end, status = WorkoutSessionEntity.STATUS_COMPLETED)

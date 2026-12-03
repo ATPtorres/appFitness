@@ -66,16 +66,17 @@ data class PhotoDto(
 data class StrengthRecordDto(val id: Long, val timestamp: Long, val squat1rmKg: Double? = null, val bench1rmKg: Double? = null, val deadlift1rmKg: Double? = null, val note: String = "")
 
 @Serializable
-data class ExerciseDto(val id: Long, val name: String, val primaryMuscle: String? = null, val notes: String = "", val isArchived: Boolean = false, val createdAt: Long)
+data class ExerciseDto(val id: Long, val name: String, val primaryMuscle: String? = null, val notes: String = "", val isArchived: Boolean = false, val createdAt: Long, val preferredUnit: String = "KG")
 
 @Serializable
 data class WorkoutSessionDto(val id: Long, val startedAt: Long, val endedAt: Long? = null, val status: String, val unit: String, val notes: String = "", val pausedAt: Long? = null, val totalPausedMillis: Long = 0, val restEndAt: Long? = null, val restRemainingMillis: Long? = null)
 
 @Serializable
-data class WorkoutExerciseDto(val id: Long, val sessionId: Long, val exerciseId: Long, val orderIndex: Int, val notes: String = "", val supersetGroupId: String? = null, val restSeconds: Int = 90)
+data class WorkoutExerciseDto(val id: Long, val sessionId: Long, val exerciseId: Long, val orderIndex: Int, val notes: String = "", val supersetGroupId: String? = null, val restSeconds: Int = 90, val unit: String = "KG")
 
+/** El RIR es el único indicador de esfuerzo desde la versión 6 del respaldo. */
 @Serializable
-data class WorkoutSetDto(val id: Long, val workoutExerciseId: Long, val setNumber: Int, val weightKg: Double? = null, val repetitions: Int? = null, val rpe: Double? = null, val rir: Double? = null, val isCompleted: Boolean = false, val completedAt: Long? = null, val setType: String = "EFFECTIVE")
+data class WorkoutSetDto(val id: Long, val workoutExerciseId: Long, val setNumber: Int, val weightKg: Double? = null, val repetitions: Int? = null, val rir: Double? = null, val isCompleted: Boolean = false, val completedAt: Long? = null, val setType: String = "EFFECTIVE")
 
 @Serializable
 data class WorkoutRoutineDto(val id: Long, val name: String, val notes: String = "", val createdAt: Long, val updatedAt: Long)
@@ -85,8 +86,8 @@ data class WorkoutRoutineExerciseDto(val id: Long, val routineId: Long, val exer
 
 @Serializable
 data class BackupDto(
-    /** Versión 5: tipo de foto. Se aceptan respaldos desde la versión 1. */
-    val version: Int = 5,
+    /** Versión 6: unidad por ejercicio y RIR como único indicador. Se aceptan desde la versión 1. */
+    val version: Int = 6,
     val exportedAt: Long,
     val records: List<RecordDto>,
     val photos: List<PhotoDto>,
@@ -135,16 +136,16 @@ class BackupManager(
                 PhotoDto(photo.recordId, photo.relativePath.substringAfterLast('/'), photo.createdAt, photo.photoType)
             },
             exercises = workoutRepository.allExercisesForBackup().map {
-                ExerciseDto(it.id, it.name, it.muscleGroup.name, it.notes, it.isArchived, it.createdAt)
+                ExerciseDto(it.id, it.name, it.muscleGroup.name, it.notes, it.isArchived, it.createdAt, it.preferredUnit)
             },
             workoutSessions = workoutRepository.allSessionsForBackup().map {
                 WorkoutSessionDto(it.id, it.startedAt, it.endedAt, it.status, it.unit, it.notes, it.pausedAt, it.totalPausedMillis, it.restEndAt, it.restRemainingMillis)
             },
             sessionExercises = workoutRepository.allSessionExercisesForBackup().map {
-                WorkoutExerciseDto(it.id, it.sessionId, it.exerciseId, it.orderIndex, it.notes, it.supersetGroupId, it.restSeconds)
+                WorkoutExerciseDto(it.id, it.sessionId, it.exerciseId, it.orderIndex, it.notes, it.supersetGroupId, it.restSeconds, it.unit)
             },
             workoutSets = workoutRepository.allSetsForBackup().map {
-                WorkoutSetDto(it.id, it.workoutExerciseId, it.setNumber, it.weightKg, it.repetitions, it.rpe, it.rir, it.isCompleted, it.completedAt, it.setType)
+                WorkoutSetDto(it.id, it.workoutExerciseId, it.setNumber, it.weightKg, it.repetitions, it.rir, it.isCompleted, it.completedAt, it.setType)
             },
             workoutRoutines = workoutRoutineRepository.allRoutinesForBackup().map {
                 WorkoutRoutineDto(it.id, it.name, it.notes, it.createdAt, it.updatedAt)
@@ -218,7 +219,7 @@ class BackupManager(
         }
         require(manifest.size() > 0) { "El archivo no contiene backup.json." }
         val dto = json.decodeFromString(BackupDto.serializer(), manifest.toByteArray().decodeToString())
-        require(dto.version in 1..5) { "Versión de respaldo no compatible: ${dto.version}." }
+        require(dto.version in 1..6) { "Versión de respaldo no compatible: ${dto.version}." }
         require(dto.records.size <= 2000) { "Demasiados registros." }
         require(dto.photos.size <= 2000) { "Demasiadas fotografías." }
         val ids = dto.records.map { it.id }
@@ -245,7 +246,7 @@ class BackupManager(
             require(sessionIds.all { it > 0 } && sessionIds.toSet().size == sessionIds.size) { "IDs de sesiones inválidos o duplicados." }
             require(sessionExerciseIds.all { it > 0 } && sessionExerciseIds.toSet().size == sessionExerciseIds.size) { "IDs de ejercicios de sesión inválidos o duplicados." }
             require(setIds.all { it > 0 } && setIds.toSet().size == setIds.size) { "IDs de series inválidos o duplicados." }
-            require(dto.exercises.all { it.name.isNotBlank() && it.name.length <= 80 }) { "Nombres de ejercicios inválidos." }
+            require(dto.exercises.all { it.name.isNotBlank() && it.name.length <= 80 && it.preferredUnit in setOf("KG", "LB") }) { "Nombres de ejercicios inválidos." }
             require(dto.workoutSessions.all {
                 it.startedAt > 0 && (it.endedAt == null || it.endedAt >= it.startedAt) &&
                     it.status in setOf("ACTIVE", "COMPLETED") && it.unit in setOf("KG", "LB") &&
@@ -254,13 +255,13 @@ class BackupManager(
                     (it.restEndAt == null || it.restRemainingMillis == null)
             }) { "El respaldo contiene sesiones inválidas." }
             require(dto.sessionExercises.all {
-                it.sessionId in sessionIds && it.exerciseId in exerciseIds && it.orderIndex >= 0 && it.restSeconds in 0..3600
+                it.sessionId in sessionIds && it.exerciseId in exerciseIds && it.orderIndex >= 0 &&
+                    it.restSeconds in 0..3600 && it.unit in setOf("KG", "LB")
             }) { "El respaldo contiene relaciones de ejercicios inválidas." }
             require(dto.workoutSets.all {
                 it.workoutExerciseId in sessionExerciseIds && it.setNumber > 0 &&
                     (it.weightKg == null || (it.weightKg.isFinite() && it.weightKg >= 0.0)) &&
                     (it.repetitions == null || it.repetitions >= 0) &&
-                    (it.rpe == null || it.rpe in 0.0..10.0) &&
                     (it.rir == null || it.rir in 0.0..10.0) && it.setType in setOf("WARMUP", "EFFECTIVE")
             }) { "El respaldo contiene series inválidas." }
         }
@@ -311,19 +312,73 @@ class BackupManager(
             }
             if (restoredStrength.isNotEmpty()) strengthDao.insertRecords(restoredStrength)
             if (dto.version >= 2) {
+                val sessionUnits = dto.workoutSessions.associate { it.id to if (it.unit == "LB") "LB" else "KG" }
+                val sessionStarts = dto.workoutSessions.associate { it.id to it.startedAt }
+                val legacyExerciseUnits = dto.sessionExercises
+                    .groupBy { it.exerciseId }
+                    .mapValues { (_, items) ->
+                        items.maxByOrNull { sessionStarts[it.sessionId] ?: 0L }
+                            ?.let { sessionUnits[it.sessionId] }
+                            ?: "KG"
+                    }
                 workoutRepository.restoreWorkoutData(
                     exercises = dto.exercises.map {
-                        ExerciseEntity(it.id, it.name, MuscleGroup.fromLegacy(it.primaryMuscle).name, it.notes, it.isArchived, it.createdAt)
+                        ExerciseEntity(
+                            id = it.id,
+                            name = it.name,
+                            primaryMuscle = MuscleGroup.fromLegacy(it.primaryMuscle).name,
+                            notes = it.notes,
+                            isArchived = it.isArchived,
+                            createdAt = it.createdAt,
+                            preferredUnit = if (dto.version >= 6) {
+                                if (it.preferredUnit == "LB") "LB" else "KG"
+                            } else {
+                                legacyExerciseUnits[it.id] ?: "KG"
+                            },
+                        )
                     },
                     sessions = dto.workoutSessions.map {
-                        WorkoutSessionEntity(it.id, it.startedAt, it.endedAt, it.status, it.unit, it.notes, it.pausedAt, it.totalPausedMillis, it.restEndAt, it.restRemainingMillis)
+                        WorkoutSessionEntity(
+                            id = it.id,
+                            startedAt = it.startedAt,
+                            endedAt = it.endedAt,
+                            status = it.status,
+                            unit = it.unit,
+                            notes = it.notes,
+                            pausedAt = it.pausedAt,
+                            totalPausedMillis = it.totalPausedMillis,
+                            restEndAt = it.restEndAt,
+                            restRemainingMillis = it.restRemainingMillis,
+                        )
                     },
                     sessionExercises = dto.sessionExercises.map {
-                        WorkoutExerciseEntity(it.id, it.sessionId, it.exerciseId, it.orderIndex, it.notes, it.supersetGroupId, it.restSeconds)
+                        WorkoutExerciseEntity(
+                            id = it.id,
+                            sessionId = it.sessionId,
+                            exerciseId = it.exerciseId,
+                            orderIndex = it.orderIndex,
+                            notes = it.notes,
+                            supersetGroupId = it.supersetGroupId,
+                            restSeconds = it.restSeconds,
+                            unit = if (dto.version >= 6) {
+                                if (it.unit == "LB") "LB" else "KG"
+                            } else {
+                                sessionUnits[it.sessionId] ?: "KG"
+                            },
+                        )
                     },
                     sets = dto.workoutSets.map {
-                        WorkoutSetEntity(it.id, it.workoutExerciseId, it.setNumber, it.weightKg,
-                            it.repetitions, it.rpe, it.rir, it.isCompleted, it.completedAt, it.setType)
+                        WorkoutSetEntity(
+                            id = it.id,
+                            workoutExerciseId = it.workoutExerciseId,
+                            setNumber = it.setNumber,
+                            weightKg = it.weightKg,
+                            repetitions = it.repetitions,
+                            rir = it.rir,
+                            isCompleted = it.isCompleted,
+                            completedAt = it.completedAt,
+                            setType = it.setType,
+                        )
                     },
                 )
                 if (dto.version >= 3) {
