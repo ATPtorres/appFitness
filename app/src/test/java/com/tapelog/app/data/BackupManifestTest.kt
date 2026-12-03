@@ -42,7 +42,7 @@ class BackupManifestTest {
             exercises = listOf(ExerciseDto(1L, "Press banca", "Pecho", createdAt = 50L)),
             workoutSessions = listOf(WorkoutSessionDto(2L, 100L, status = "ACTIVE", unit = "KG", totalPausedMillis = 2500L, restEndAt = 190000L)),
             sessionExercises = listOf(WorkoutExerciseDto(3L, 2L, 1L, 0, restSeconds = 120)),
-            workoutSets = listOf(WorkoutSetDto(4L, 3L, 1, 60.0, 10, 8.0, 2.0, true, 150L, "WARMUP")),
+            workoutSets = listOf(WorkoutSetDto(4L, 3L, 1, 60.0, 10, 2.0, true, 150L, "WARMUP")),
             workoutRoutines = listOf(WorkoutRoutineDto(5L, "Torso", createdAt = 10L, updatedAt = 20L)),
             routineExercises = listOf(WorkoutRoutineExerciseDto(6L, 5L, 1L, 0, 3, "8-12", 50.0, 90)),
         )
@@ -62,6 +62,7 @@ class BackupManifestTest {
     @Test
     fun versionFiveBackupRoundTripsPhotoTypesAndStrengthRecords() {
         val original = BackupDto(
+            version = 5,
             exportedAt = 123456L,
             records = listOf(RecordDto(id = 1L, timestamp = 100L, weightKg = 80.0)),
             photos = listOf(
@@ -96,6 +97,29 @@ class BackupManifestTest {
         assertEquals(3, decoded.version)
         assertTrue(decoded.strengthRecords.isEmpty())
         assertEquals(90.0, decoded.records.single().bench1rmKg!!, 0.0001)
+    }
+
+    @Test
+    fun versionSixBackupRoundTripsPerExerciseUnits() {
+        val original = BackupDto(
+            version = 6,
+            exportedAt = 123456L,
+            records = emptyList(),
+            photos = emptyList(),
+            exercises = listOf(ExerciseDto(1L, "Press banca", "CHEST", createdAt = 50L, preferredUnit = "LB")),
+            workoutSessions = emptyList(),
+            sessionExercises = listOf(
+                WorkoutExerciseDto(2L, 3L, 1L, 0, restSeconds = 120, unit = "LB"),
+            ),
+            workoutSets = listOf(WorkoutSetDto(3L, 2L, 1, 100.0, 8, 2.0, true, 150L)),
+        )
+        val json = Json { ignoreUnknownKeys = true }
+        val decoded = json.decodeFromString(BackupDto.serializer(), json.encodeToString(BackupDto.serializer(), original))
+
+        assertEquals(6, decoded.version)
+        assertEquals("LB", decoded.exercises.single().preferredUnit)
+        assertEquals("LB", decoded.sessionExercises.single().unit)
+        assertEquals(2.0, decoded.workoutSets.single().rir!!, 0.0001)
     }
 
 }

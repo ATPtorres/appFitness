@@ -2,7 +2,38 @@
 
 Todas las versiones notables de TapeLog. Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
-## [1.2.0] — 2026-12-02
+## [Sin publicar]
+
+### Añadido
+- **Rediseño completo de Entrenos** orientado a móvil y uso con una mano: tarjetas plegables,
+  filas de serie compactas `S · Anterior · Peso · Reps · RIR · ✓`, entradas numéricas grandes,
+  guardado automático y acciones principales a 1–2 toques.
+- **Unidad independiente por ejercicio** (kg/lb), con selector compacto, persistencia en el
+  catálogo y en cada sesión sin alterar el resto de ejercicios.
+- **Reordenación drag & drop** de ejercicios con pulsación larga, vista previa en tiempo real y
+  orden persistido.
+- **Reemplazo de ejercicio** conservando series, peso, repeticiones, RIR y estado de completado.
+- **Borrado seguro**: ejercicios de rutina/sesión y series con datos piden confirmación; las
+  series restantes se renumeran automáticamente.
+- **Descartar entrenamiento activo** con confirmación, sin historial, estadísticas ni PR.
+- **Estado de serie completada inequívoco**: tarjeta y borde verdes, check relleno, opacidad y
+  animación breve.
+- **Aviso de descanso reforzado**: presets de 30/60/90/120/180 s, tres avisos cada 15 s, sonido
+  de alarma, vibración intermitente, notificación visible y acción para detener el aviso.
+
+### Cambiado
+- **Room 7 → 8**: se elimina `workout_sets.rpe`; se añaden `workout_exercises.preferredUnit` y
+  `session_exercises.unit`. La unidad de cada ejercicio se hereda de su sesión más reciente y se
+  preservan series, repeticiones, RIR, pesos e historial.
+- **Backup JSON v6**: guarda la unidad por ejercicio y acepta versiones 1–6; las versiones
+  antiguas asumen kg.
+- El RIR es el único indicador de esfuerzo en la interfaz, estadísticas, resúmenes y respaldos.
+- La analítica muestra el RIR medio de las series efectivas.
+- Pruebas nuevas: borrado de ejercicio y serie, reemplazo, reordenación, unidades por ejercicio,
+  descarte de sesión, precarga de series, conversión kg/lb, persistencia de la sesión activa,
+  temporizador con presets 30/60/90/120/180 s y migración 7 → 8.
+
+## [1.2.0] – 2026-12-02
 
 ### Añadido
 - **Catálogo estandarizado de grupos musculares** (`MuscleGroup`): 19 identificadores estables

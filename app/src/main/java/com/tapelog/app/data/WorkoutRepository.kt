@@ -22,12 +22,22 @@ class WorkoutRepository(
     val sessions: Flow<List<WorkoutSessionEntity>> = dao.observeSessions()
     val analyticsRows = dao.observeAnalyticsSets()
 
-    suspend fun createExercise(name: String, primaryMuscle: MuscleGroup, notes: String = ""): Long {
+    suspend fun createExercise(
+        name: String,
+        primaryMuscle: MuscleGroup,
+        notes: String = "",
+        preferredUnit: String = "KG",
+    ): Long {
         val cleanName = name.trim()
         require(cleanName.isNotEmpty()) { "Escribe el nombre del ejercicio." }
         require(cleanName.length <= 80) { "El nombre no puede superar 80 caracteres." }
         return dao.insertExercise(
-            ExerciseEntity(name = cleanName, primaryMuscle = primaryMuscle.name, notes = notes.trim())
+            ExerciseEntity(
+                name = cleanName,
+                primaryMuscle = primaryMuscle.name,
+                notes = notes.trim(),
+                preferredUnit = normalizedUnit(preferredUnit),
+            )
         )
     }
 
@@ -37,7 +47,7 @@ class WorkoutRepository(
 
     suspend fun startSession(unit: String): Long = database.withTransaction {
         require(dao.activeSession() == null) { "Ya existe un entrenamiento activo." }
-        dao.insertSession(WorkoutSessionEntity(unit = if (unit == "LB") "LB" else "KG"))
+        dao.insertSession(WorkoutSessionEntity(unit = normalizedUnit(unit)))
     }
 
     suspend fun activeSession(): WorkoutSessionEntity? = dao.activeSession()
@@ -53,15 +63,18 @@ class WorkoutRepository(
     suspend fun setSessionUnit(sessionId: Long, unit: String) {
         val session = dao.getSession(sessionId) ?: error("No se encontró la sesión.")
         require(session.status == WorkoutSessionEntity.STATUS_ACTIVE) { "La sesión ya está finalizada." }
-        dao.updateSession(session.copy(unit = if (unit == "LB") "LB" else "KG"))
+        dao.updateSession(session.copy(unit = normalizedUnit(unit)))
     }
 
+    /**
+     * Añade un ejercicio a la sesión con su unidad preferida y una primera serie precargada
+     * con la última sesión completada, para empezar a registrar con un solo toque.
+     */
     suspend fun addExercise(sessionId: Long, exerciseId: Long, restSeconds: Int = 90): Long {
         require(restSeconds in 0..3600) { "El descanso debe estar entre 0 y 3600 segundos." }
-        require(dao.getSession(sessionId)?.status == WorkoutSessionEntity.STATUS_ACTIVE) {
-            "No hay un entrenamiento activo."
-        }
-        require(dao.getExercise(exerciseId) != null) { "El ejercicio ya no está disponible." }
+        val session = dao.getSession(sessionId)
+        require(session?.status == WorkoutSessionEntity.STATUS_ACTIVE) { "No hay un entrenamiento activo." }
+        val exercise = dao.getExercise(exerciseId) ?: error("El ejercicio ya no está disponible.")
         val order = dao.nextExerciseOrder(sessionId)
         val itemId = dao.insertSessionExercise(
             WorkoutExerciseEntity(
@@ -69,14 +82,38 @@ class WorkoutRepository(
                 exerciseId = exerciseId,
                 orderIndex = order,
                 restSeconds = restSeconds,
+                unit = exercise.preferredUnit,
             )
         )
-        dao.insertSet(WorkoutSetEntity(workoutExerciseId = itemId, setNumber = 1))
+        val previous = dao.previousSets(exerciseId)
+            .filter { it.isCompleted }
+            .sortedBy { it.setNumber }
+        val source = previous.firstOrNull { it.setNumber == 1 } ?: previous.lastOrNull()
+        dao.insertSet(
+            WorkoutSetEntity(
+                workoutExerciseId = itemId,
+                setNumber = 1,
+                weightKg = source?.weightKg,
+                repetitions = source?.repetitions,
+                rir = source?.rir,
+                setType = source?.setType ?: WorkoutSetEntity.TYPE_EFFECTIVE,
+            )
+        )
         return itemId
     }
 
     suspend fun setExerciseGroup(item: WorkoutExerciseEntity, groupId: String?) {
         dao.updateSessionExercise(item.copy(supersetGroupId = groupId?.trim()?.takeIf { it.isNotEmpty() }))
+    }
+
+    suspend fun setExerciseUnit(item: WorkoutExerciseEntity, unit: String) {
+        val normalized = normalizedUnit(unit)
+        database.withTransaction {
+            dao.updateSessionExercise(item.copy(unit = normalized))
+            dao.getExercise(item.exerciseId)?.let { exercise ->
+                dao.updateExercise(exercise.copy(preferredUnit = normalized))
+            }
+        }
     }
 
     suspend fun reorderExercises(sessionId: Long, orderedIds: List<Long>) = database.withTransaction {
@@ -87,10 +124,40 @@ class WorkoutRepository(
         orderedIds.forEachIndexed { index, id -> dao.updateExerciseOrder(id, index) }
     }
 
+    /** Elimina un ejercicio de la sesión activa junto con sus series. */
+    suspend fun deleteExercise(item: WorkoutExerciseEntity) = database.withTransaction {
+        requireActiveSession(item.sessionId)
+        val current = dao.sessionExercises(item.sessionId).map { it.workoutExercise }
+        require(current.any { it.id == item.id }) { "El ejercicio ya no está en la sesión." }
+        dao.deleteSessionExercise(item.id)
+        val remaining = dao.sessionExercises(item.sessionId).map { it.workoutExercise }
+        remaining.forEachIndexed { index, entry ->
+            if (entry.orderIndex != index) dao.updateExerciseOrder(entry.id, index)
+        }
+    }
+
+    /**
+     * Reemplaza el catálogo de un ejercicio (press banca → press inclinado) conservando
+     * series, peso, repeticiones, RIR y estado de completado.
+     */
+    suspend fun replaceExercise(item: WorkoutExerciseEntity, newExerciseId: Long) {
+        val current = dao.getSessionExercise(item.id) ?: error("El ejercicio ya no está en la sesión.")
+        requireActiveSession(current.sessionId)
+        val replacement = dao.getExercise(newExerciseId)
+            ?: error("El ejercicio seleccionado ya no está disponible.")
+        require(!replacement.isArchived) { "El ejercicio seleccionado está archivado." }
+        dao.updateSessionExercise(current.copy(exerciseId = newExerciseId, unit = replacement.preferredUnit))
+    }
+
     suspend fun duplicateSession(sessionId: Long, unit: String): Long = database.withTransaction {
         require(dao.activeSession() == null) { "Ya existe un entrenamiento activo." }
-        val source = dao.getSession(sessionId) ?: error("No se encontró la sesión.")
-        val newId = dao.insertSession(WorkoutSessionEntity(unit = if (unit == "LB") "LB" else "KG", notes = "Copia de entrenamiento"))
+        dao.getSession(sessionId) ?: error("No se encontró la sesión.")
+        val newId = dao.insertSession(
+            WorkoutSessionEntity(
+                unit = normalizedUnit(unit),
+                notes = "Copia de entrenamiento",
+            )
+        )
         dao.sessionExercises(sessionId).forEach { detail ->
             val newExerciseId = dao.insertSessionExercise(detail.workoutExercise.copy(id = 0, sessionId = newId))
             detail.sets.forEach { set ->
@@ -113,6 +180,7 @@ class WorkoutRepository(
         fun volume(sets: List<WorkoutSetEntity>) = sets.filter { it.isCompleted && it.setType == WorkoutSetEntity.TYPE_EFFECTIVE }
             .sumOf { (it.weightKg ?: 0.0) * (it.repetitions ?: 0) }
         val sets = items.flatMap { it.sets }.filter { it.isCompleted && it.setType == WorkoutSetEntity.TYPE_EFFECTIVE }
+        val rirValues = sets.mapNotNull { it.rir }
         val previous = dao.previousCompletedSession(sessionId)?.let { old ->
             val oldItems = dao.sessionExercises(old.id)
             volume(oldItems.flatMap { it.sets }) to oldItems.flatMap { it.sets }.count { it.isCompleted && it.setType == WorkoutSetEntity.TYPE_EFFECTIVE }
@@ -125,8 +193,12 @@ class WorkoutRepository(
         }
         return WorkoutSummary(
             durationMillis = ((session.endedAt ?: System.currentTimeMillis()) - session.startedAt - session.totalPausedMillis).coerceAtLeast(0),
-            volumeKg = volume(items.flatMap { it.sets }), completedSets = sets.size, records = records,
-            previousVolumeKg = previous?.first, previousCompletedSets = previous?.second,
+            volumeKg = volume(items.flatMap { it.sets }),
+            completedSets = sets.size,
+            records = records,
+            averageRir = rirValues.takeIf { it.isNotEmpty() }?.average(),
+            previousVolumeKg = previous?.first,
+            previousCompletedSets = previous?.second,
         )
     }
 
@@ -143,9 +215,27 @@ class WorkoutRepository(
         dao.updateSessionExercise(item.copy(notes = note.take(1000)))
     }
 
+    /**
+     * Añade una serie precargada con la última serie registrada del ejercicio.
+     * Si no hay serie previa en la sesión, usa la de la última sesión completada.
+     */
     suspend fun addSet(workoutExerciseId: Long): Long {
+        val item = dao.getSessionExercise(workoutExerciseId) ?: error("No se encontró el ejercicio.")
         val number = dao.nextSetNumber(workoutExerciseId)
-        return dao.insertSet(WorkoutSetEntity(workoutExerciseId = workoutExerciseId, setNumber = number))
+        val current = dao.setsForExercise(workoutExerciseId).sortedBy { it.setNumber }
+        val source = current.lastOrNull { it.isCompleted }
+            ?: current.lastOrNull()
+            ?: dao.previousSets(item.exerciseId).filter { it.isCompleted }.sortedBy { it.setNumber }.lastOrNull()
+        return dao.insertSet(
+            WorkoutSetEntity(
+                workoutExerciseId = workoutExerciseId,
+                setNumber = number,
+                weightKg = source?.weightKg,
+                repetitions = source?.repetitions,
+                rir = source?.rir,
+                setType = source?.setType ?: WorkoutSetEntity.TYPE_EFFECTIVE,
+            )
+        )
     }
 
     suspend fun saveSet(set: WorkoutSetEntity, displayWeight: Double?, unit: String) {
@@ -153,9 +243,8 @@ class WorkoutRepository(
             "El peso debe ser un número válido."
         }
         require(set.repetitions == null || set.repetitions >= 0) { "Las repeticiones no pueden ser negativas." }
-        require(set.rpe == null || set.rpe in 0.0..10.0) { "El RPE debe estar entre 0 y 10." }
         require(set.rir == null || set.rir in 0.0..10.0) { "El RIR debe estar entre 0 y 10." }
-        val kg = displayWeight?.let { if (unit == "LB") it / 2.2046226218 else it }
+        val kg = displayWeight?.let { if (normalizedUnit(unit) == "LB") it / KG_PER_LB else it }
         dao.updateSet(set.copy(weightKg = kg))
     }
 
@@ -170,6 +259,7 @@ class WorkoutRepository(
             require(session.pausedAt == null) { "Reanuda el entrenamiento antes de completar una serie." }
             val exercise = dao.sessionExerciseForSet(setId) ?: error("No se encontró el ejercicio.")
             dao.updateSet(latest.copy(isCompleted = true, completedAt = now))
+            prefillNextSet(latest)
             session.copy(
                 restEndAt = if (exercise.restSeconds > 0) now + exercise.restSeconds * 1000L else null,
                 restRemainingMillis = null,
@@ -177,6 +267,33 @@ class WorkoutRepository(
         }
         syncRestTimer(updated)
         return updated
+    }
+
+    /** Desmarca una serie completada para poder corregirla (sin borrar datos). */
+    suspend fun uncompleteSet(setId: Long) {
+        val latest = dao.getSet(setId) ?: error("No se encontró la serie.")
+        val session = dao.sessionForSet(setId) ?: error("No se encontró la sesión.")
+        require(session.status == WorkoutSessionEntity.STATUS_ACTIVE) { "El entrenamiento ya terminó." }
+        dao.updateSet(latest.copy(isCompleted = false, completedAt = null))
+    }
+
+    /** Elimina una serie concreta y renumera las restantes. */
+    suspend fun deleteSet(setId: Long) = database.withTransaction {
+        val set = dao.getSet(setId) ?: error("La serie ya no existe.")
+        val session = dao.sessionForSet(setId) ?: error("No se encontró la sesión.")
+        require(session.status == WorkoutSessionEntity.STATUS_ACTIVE) { "El entrenamiento ya terminó." }
+        dao.deleteSet(setId)
+        renumberSets(set.workoutExerciseId)
+    }
+
+    /** Elimina la última serie del ejercicio. */
+    suspend fun deleteLastSet(workoutExerciseId: Long) = database.withTransaction {
+        val item = dao.getSessionExercise(workoutExerciseId) ?: error("No se encontró el ejercicio.")
+        requireActiveSession(item.sessionId)
+        val last = dao.setsForExercise(workoutExerciseId).maxByOrNull { it.setNumber }
+            ?: error("Este ejercicio no tiene series.")
+        dao.deleteSet(last.id)
+        renumberSets(workoutExerciseId)
     }
 
     suspend fun pauseSession(sessionId: Long): WorkoutSessionEntity {
@@ -305,6 +422,16 @@ class WorkoutRepository(
         RestTimerNotifications.cancel(context)
     }
 
+    /** Descarta la sesión activa sin guardar historial, estadísticas ni PR. */
+    suspend fun discardSession(sessionId: Long) {
+        database.withTransaction {
+            val session = dao.getSession(sessionId) ?: return@withTransaction
+            require(session.status == WorkoutSessionEntity.STATUS_ACTIVE) { "La sesión ya está finalizada." }
+            dao.deleteSession(sessionId)
+        }
+        RestTimerNotifications.cancel(context)
+    }
+
     suspend fun restoreWorkoutData(
         exercises: List<ExerciseEntity>,
         sessions: List<WorkoutSessionEntity>,
@@ -322,5 +449,41 @@ class WorkoutRepository(
             sets.forEach { dao.insertSet(it) }
         }
     }
-}
 
+    private suspend fun requireActiveSession(sessionId: Long) {
+        val session = dao.getSession(sessionId) ?: error("No se encontró la sesión.")
+        require(session.status == WorkoutSessionEntity.STATUS_ACTIVE) { "El entrenamiento ya terminó." }
+    }
+
+    private suspend fun renumberSets(workoutExerciseId: Long) {
+        dao.setsForExercise(workoutExerciseId)
+            .sortedBy { it.setNumber }
+            .forEachIndexed { index, set ->
+                if (set.setNumber != index + 1) dao.updateSetNumber(set.id, index + 1)
+            }
+    }
+
+    /** La siguiente serie pendiente sin datos hereda peso, reps y RIR de la serie completada. */
+    private suspend fun prefillNextSet(completed: WorkoutSetEntity) {
+        val next = dao.setsForExercise(completed.workoutExerciseId)
+            .sortedBy { it.setNumber }
+            .firstOrNull { !it.isCompleted && it.setNumber > completed.setNumber }
+            ?: return
+        if (!next.hasData) {
+            dao.updateSet(
+                next.copy(
+                    weightKg = completed.weightKg,
+                    repetitions = completed.repetitions,
+                    rir = completed.rir,
+                    setType = completed.setType,
+                )
+            )
+        }
+    }
+
+    private fun normalizedUnit(unit: String): String = if (unit == "LB") "LB" else "KG"
+
+    private companion object {
+        const val KG_PER_LB = 2.2046226218
+    }
+}

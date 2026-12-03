@@ -84,7 +84,7 @@ class WorkoutRoutineRepository(
         touch(routineId)
     }
 
-    suspend fun removeExercise(item: WorkoutRoutineExerciseEntity) {
+    suspend fun removeExercise(item: WorkoutRoutineExerciseEntity) = database.withTransaction {
         routineDao.deleteRoutineExercise(item.id)
         routineDao.exercisesForRoutine(item.routineId).forEachIndexed { index, entry ->
             routineDao.updateRoutineExercise(entry.copy(orderIndex = index))
@@ -109,8 +109,10 @@ class WorkoutRoutineRepository(
         val routine = routineDao.getRoutine(routineId) ?: error("No se encontró la rutina.")
         val templates = routineDao.exercisesForRoutine(routineId)
         require(templates.isNotEmpty()) { "Añade ejercicios antes de iniciar esta rutina." }
-        val sessionId = workoutDao.insertSession(WorkoutSessionEntity(unit = if (unit == "LB") "LB" else "KG", notes = "Rutina: ${routine.name}"))
+        val sessionUnit = if (unit == "LB") "LB" else "KG"
+        val sessionId = workoutDao.insertSession(WorkoutSessionEntity(unit = sessionUnit, notes = "Rutina: ${routine.name}"))
         templates.sortedBy { it.orderIndex }.forEach { template ->
+            val exercise = workoutDao.getExercise(template.exerciseId)
             val sessionExerciseId = workoutDao.insertSessionExercise(
                 WorkoutExerciseEntity(
                     sessionId = sessionId,
@@ -119,6 +121,7 @@ class WorkoutRoutineRepository(
                     notes = template.notes,
                     supersetGroupId = template.supersetGroupId,
                     restSeconds = template.restSeconds,
+                    unit = exercise?.preferredUnit ?: sessionUnit,
                 )
             )
             repeat(template.targetSets) { index ->

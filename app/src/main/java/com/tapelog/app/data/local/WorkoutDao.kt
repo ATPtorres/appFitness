@@ -41,7 +41,7 @@ interface WorkoutDao {
         SELECT s.id AS sessionId, s.startedAt AS startedAt, s.endedAt AS endedAt,
                e.id AS exerciseId, e.name AS exerciseName, e.primaryMuscle AS primaryMuscle,
                ws.setType AS setType, ws.weightKg AS weightKg, ws.repetitions AS repetitions,
-               ws.completedAt AS completedAt
+               ws.rir AS rir, ws.completedAt AS completedAt
         FROM workout_sets AS ws
         INNER JOIN session_exercises AS se ON se.id = ws.workoutExerciseId
         INNER JOIN workout_sessions AS s ON s.id = se.sessionId
@@ -73,6 +73,12 @@ interface WorkoutDao {
     @Update
     suspend fun updateSessionExercise(item: WorkoutExerciseEntity)
 
+    @Query("SELECT * FROM session_exercises WHERE id = :id")
+    suspend fun getSessionExercise(id: Long): WorkoutExerciseEntity?
+
+    @Query("DELETE FROM session_exercises WHERE id = :id")
+    suspend fun deleteSessionExercise(id: Long)
+
     @Query("UPDATE session_exercises SET orderIndex = :orderIndex WHERE id = :id")
     suspend fun updateExerciseOrder(id: Long, orderIndex: Int)
 
@@ -90,6 +96,15 @@ interface WorkoutDao {
 
     @Query("SELECT * FROM workout_sets WHERE workoutExerciseId = :workoutExerciseId ORDER BY setNumber")
     suspend fun setsForExercise(workoutExerciseId: Long): List<WorkoutSetEntity>
+
+    @Query("DELETE FROM workout_sets WHERE id = :id")
+    suspend fun deleteSet(id: Long)
+
+    @Query("DELETE FROM workout_sets WHERE workoutExerciseId = :workoutExerciseId")
+    suspend fun deleteSetsForExercise(workoutExerciseId: Long)
+
+    @Query("UPDATE workout_sets SET setNumber = :setNumber WHERE id = :id")
+    suspend fun updateSetNumber(id: Long, setNumber: Int)
 
     @Query("SELECT COALESCE(MAX(setNumber), 0) + 1 FROM workout_sets WHERE workoutExerciseId = :workoutExerciseId")
     suspend fun nextSetNumber(workoutExerciseId: Long): Int
@@ -113,6 +128,9 @@ interface WorkoutDao {
 
     @Query("SELECT * FROM workout_sessions WHERE id = :sessionId")
     suspend fun getSession(sessionId: Long): WorkoutSessionEntity?
+
+    @Query("DELETE FROM workout_sessions WHERE id = :id")
+    suspend fun deleteSession(id: Long)
 
     @Query("SELECT * FROM workout_sessions WHERE status = 'COMPLETED' AND id != :sessionId ORDER BY COALESCE(endedAt, startedAt) DESC LIMIT 1")
     suspend fun previousCompletedSession(sessionId: Long): WorkoutSessionEntity?

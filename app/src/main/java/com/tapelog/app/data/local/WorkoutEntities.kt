@@ -8,6 +8,7 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 import androidx.room.Relation
 import com.tapelog.app.domain.model.MuscleGroup
+import com.tapelog.app.domain.model.WeightUnit
 
 @Entity(
     tableName = "workout_exercises",
@@ -21,9 +22,12 @@ data class ExerciseEntity(
     val notes: String = "",
     val isArchived: Boolean = false,
     val createdAt: Long = System.currentTimeMillis(),
+    /** Unidad preferida del ejercicio (KG/LB), persistida entre sesiones. */
+    @ColumnInfo(defaultValue = "'KG'") val preferredUnit: String = "KG",
 ) {
     /** Vista tipada del grupo muscular almacenado. */
     val muscleGroup: MuscleGroup get() = MuscleGroup.fromLegacy(primaryMuscle)
+    val unit: WeightUnit get() = if (preferredUnit == "LB") WeightUnit.LB else WeightUnit.KG
 }
 
 @Entity(
@@ -74,7 +78,11 @@ data class WorkoutExerciseEntity(
     val notes: String = "",
     val supersetGroupId: String? = null,
     @ColumnInfo(defaultValue = "90") val restSeconds: Int = 90,
-)
+    /** Unidad de visualización de este ejercicio dentro de la sesión. */
+    @ColumnInfo(defaultValue = "'KG'") val unit: String = "KG",
+) {
+    val weightUnit: WeightUnit get() = if (unit == "LB") WeightUnit.LB else WeightUnit.KG
+}
 
 @Entity(
     tableName = "workout_sets",
@@ -92,15 +100,25 @@ data class WorkoutSetEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val workoutExerciseId: Long,
     val setNumber: Int,
-    /** El peso siempre se almacena en kg; la interfaz convierte a kg/lb. */
+    /** El peso siempre se almacena en kg; la interfaz convierte a la unidad del ejercicio. */
     val weightKg: Double? = null,
     val repetitions: Int? = null,
-    val rpe: Double? = null,
+    /** Único indicador de esfuerzo: repeticiones en reserva. */
     val rir: Double? = null,
     val isCompleted: Boolean = false,
     val completedAt: Long? = null,
     @ColumnInfo(defaultValue = "'EFFECTIVE'") val setType: String = TYPE_EFFECTIVE,
 ) {
+    val isWarmup: Boolean get() = setType == TYPE_WARMUP
+    val hasData: Boolean get() = weightKg != null || repetitions != null || rir != null
+    val volumeKg: Double get() = if (isCompleted && !isWarmup) (weightKg ?: 0.0) * (repetitions ?: 0) else 0.0
+    val estimatedOneRmKg: Double?
+        get() {
+            val weight = weightKg ?: return null
+            val reps = repetitions ?: return null
+            return if (weight > 0.0 && reps in 1..30) weight * (1.0 + reps / 30.0) else null
+        }
+
     companion object {
         const val TYPE_WARMUP = "WARMUP"
         const val TYPE_EFFECTIVE = "EFFECTIVE"

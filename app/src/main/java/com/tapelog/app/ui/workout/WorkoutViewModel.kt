@@ -6,13 +6,14 @@ import androidx.lifecycle.viewModelScope
 import com.tapelog.app.data.ProfileStore
 import com.tapelog.app.data.WorkoutRepository
 import com.tapelog.app.data.WorkoutRoutineRepository
-import com.tapelog.app.data.local.WorkoutRoutineWithExercises
-import com.tapelog.app.data.local.WorkoutAnalyticsSetRow
-import com.tapelog.app.data.local.WorkoutRoutineExerciseEntity
 import com.tapelog.app.data.local.ExerciseEntity
+import com.tapelog.app.data.local.WorkoutAnalyticsSetRow
 import com.tapelog.app.data.local.WorkoutExerciseEntity
+import com.tapelog.app.data.local.WorkoutRoutineExerciseEntity
+import com.tapelog.app.data.local.WorkoutRoutineWithExercises
 import com.tapelog.app.data.local.WorkoutSessionEntity
 import com.tapelog.app.data.local.WorkoutSetEntity
+import com.tapelog.app.domain.WorkoutReordering
 import com.tapelog.app.domain.WorkoutSummary
 import com.tapelog.app.domain.model.MuscleGroup
 import com.tapelog.app.domain.model.WeightUnit
@@ -28,7 +29,24 @@ data class WorkoutExerciseUiItem(
     val exercise: ExerciseEntity,
     val sets: List<WorkoutSetEntity>,
     val previousSets: List<WorkoutSetEntity>,
-)
+) {
+    val unit: WeightUnit get() = item.weightUnit
+    val completedSets: Int get() = sets.count { it.isCompleted && !it.isWarmup }
+    val completedVolumeKg: Double get() = sets.filter { it.isCompleted && !it.isWarmup }
+        .sumOf { (it.weightKg ?: 0.0) * (it.repetitions ?: 0) }
+    val previousBestKg: Double? get() = previousSets
+        .filter { it.isCompleted && !it.isWarmup }
+        .maxOfOrNull { (it.weightKg ?: 0.0) * (it.repetitions ?: 0) }
+    val currentBestKg: Double? get() = sets
+        .filter { it.isCompleted && !it.isWarmup }
+        .maxOfOrNull { (it.weightKg ?: 0.0) * (it.repetitions ?: 0) }
+    val isPersonalRecord: Boolean
+        get() {
+            val previous = previousBestKg ?: return false
+            val current = currentBestKg ?: return false
+            return previous > 0.0 && current > previous
+        }
+}
 
 data class WorkoutUiState(
     val exercises: List<ExerciseEntity> = emptyList(),
@@ -37,6 +55,7 @@ data class WorkoutUiState(
     val routines: List<WorkoutRoutineWithExercises> = emptyList(),
     val activeSession: WorkoutSessionEntity? = null,
     val sessionItems: List<WorkoutExerciseUiItem> = emptyList(),
+    val collapsedExerciseIds: Set<Long> = emptySet(),
     val preferredUnit: WeightUnit = WeightUnit.KG,
     val error: String? = null,
     val lastSummary: WorkoutSummary? = null,
@@ -71,6 +90,7 @@ class WorkoutViewModel(
         refreshActiveSession()
     }
 
+    // Rutinas
     fun createRoutine(name: String) = launchAction { routineRepository.createRoutine(name) }
 
     fun duplicateRoutine(id: Long) = launchAction { routineRepository.duplicateRoutine(id) }
@@ -80,6 +100,10 @@ class WorkoutViewModel(
     }
 
     fun deleteRoutine(id: Long) = launchAction { routineRepository.deleteRoutine(id) }
+
+    fun removeExerciseFromRoutine(item: WorkoutRoutineExerciseEntity) = launchAction {
+        routineRepository.removeExercise(item)
+    }
 
     fun addExerciseToRoutine(
         routineId: Long, exerciseId: Long, sets: Int, reps: String,
@@ -107,13 +131,19 @@ class WorkoutViewModel(
         refresh()
     }
 
+    // Sesión
     fun startSession() = launchAction {
         repository.startSession(profileStore.profile.first().preferredUnit.name)
         refresh()
     }
 
-    fun createExercise(name: String, muscle: MuscleGroup, notes: String = "") = launchAction {
-        repository.createExercise(name, muscle, notes)
+    fun createExercise(
+        name: String,
+        muscle: MuscleGroup,
+        notes: String = "",
+        preferredUnit: String = _state.value.preferredUnit.name,
+    ) = launchAction {
+        repository.createExercise(name, muscle, notes, preferredUnit)
         refresh()
     }
 
@@ -123,9 +153,26 @@ class WorkoutViewModel(
         refresh()
     }
 
+    fun setExerciseUnit(item: WorkoutExerciseEntity, unit: String) = launchAction {
+        repository.setExerciseUnit(item, unit)
+        refresh()
+    }
+
     fun addExercise(exerciseId: Long) = launchAction {
         val session = _state.value.activeSession ?: error("Inicia un entrenamiento primero.")
-        repository.addExercise(session.id, exerciseId)
+        val id = repository.addExercise(session.id, exerciseId)
+        _state.value = _state.value.copy(collapsedExerciseIds = _state.value.collapsedExerciseIds - id)
+        refresh()
+    }
+
+    fun deleteExercise(item: WorkoutExerciseEntity) = launchAction {
+        repository.deleteExercise(item)
+        _state.value = _state.value.copy(collapsedExerciseIds = _state.value.collapsedExerciseIds - item.id)
+        refresh()
+    }
+
+    fun replaceExercise(item: WorkoutExerciseEntity, newExerciseId: Long) = launchAction {
+        repository.replaceExercise(item, newExerciseId)
         refresh()
     }
 
@@ -145,6 +192,25 @@ class WorkoutViewModel(
         refresh()
     }
 
+    /** Reordenamiento drag & drop: actualiza la UI al instante y persiste el nuevo orden. */
+    fun moveExerciseTo(itemId: Long, targetIndex: Int) = launchAction {
+        val items = _state.value.sessionItems
+        val from = items.indexOfFirst { it.item.id == itemId }
+        if (from < 0 || targetIndex !in items.indices || from == targetIndex) return@launchAction
+        val orderedIds = WorkoutReordering.move(items.map { it.item.id }, from, targetIndex)
+        val byId = items.associateBy { it.item.id }
+        _state.value = _state.value.copy(sessionItems = orderedIds.mapNotNull { byId[it] })
+        val sessionId = _state.value.activeSession?.id ?: return@launchAction
+        repository.reorderExercises(sessionId, orderedIds)
+    }
+
+    fun toggleExerciseCollapsed(id: Long) {
+        val collapsed = _state.value.collapsedExerciseIds
+        _state.value = _state.value.copy(
+            collapsedExerciseIds = if (id in collapsed) collapsed - id else collapsed + id,
+        )
+    }
+
     fun duplicateSession(sessionId: Long) = launchAction {
         repository.duplicateSession(sessionId, profileStore.profile.first().preferredUnit.name)
         refresh()
@@ -160,6 +226,49 @@ class WorkoutViewModel(
         refresh()
     }
 
+    // Series
+    fun addSet(workoutExerciseId: Long) = launchAction {
+        repository.addSet(workoutExerciseId)
+        refresh()
+    }
+
+    fun toggleSetType(set: WorkoutSetEntity) = launchAction {
+        repository.saveSet(
+            set.copy(setType = if (set.setType == WorkoutSetEntity.TYPE_WARMUP) WorkoutSetEntity.TYPE_EFFECTIVE else WorkoutSetEntity.TYPE_WARMUP),
+            set.weightKg,
+            "KG",
+        )
+        refresh()
+    }
+
+    fun saveSet(set: WorkoutSetEntity, displayWeight: Double?, unit: String) = launchAction {
+        repository.saveSet(set, displayWeight, unit)
+        refresh()
+    }
+
+    fun completeSet(set: WorkoutSetEntity, displayWeight: Double?, unit: String) = launchAction {
+        repository.saveSet(set, displayWeight, unit)
+        repository.completeSet(set.id)
+        refresh()
+    }
+
+    fun uncompleteSet(set: WorkoutSetEntity, displayWeight: Double?, unit: String) = launchAction {
+        repository.saveSet(set, displayWeight, unit)
+        repository.uncompleteSet(set.id)
+        refresh()
+    }
+
+    fun deleteSet(set: WorkoutSetEntity) = launchAction {
+        repository.deleteSet(set.id)
+        refresh()
+    }
+
+    fun deleteLastSet(workoutExerciseId: Long) = launchAction {
+        repository.deleteLastSet(workoutExerciseId)
+        refresh()
+    }
+
+    // Temporizador
     fun pauseSession() = launchAction {
         val session = _state.value.activeSession ?: return@launchAction
         repository.pauseSession(session.id)
@@ -196,32 +305,18 @@ class WorkoutViewModel(
         refresh()
     }
 
-    fun addSet(workoutExerciseId: Long) = launchAction {
-        repository.addSet(workoutExerciseId)
-        refresh()
-    }
-
-    fun toggleSetType(set: WorkoutSetEntity) = launchAction {
-        repository.saveSet(set.copy(setType = if (set.setType == WorkoutSetEntity.TYPE_WARMUP) WorkoutSetEntity.TYPE_EFFECTIVE else WorkoutSetEntity.TYPE_WARMUP), set.weightKg, "KG")
-        refresh()
-    }
-
-    fun saveSet(set: WorkoutSetEntity, displayWeight: Double?, unit: String) = launchAction {
-        repository.saveSet(set, displayWeight, unit)
-        refresh()
-    }
-
-    fun completeSet(set: WorkoutSetEntity, displayWeight: Double?, unit: String) = launchAction {
-        repository.saveSet(set, displayWeight, unit)
-        repository.completeSet(set.id)
-        refresh()
-    }
-
+    // Cierre
     fun finishSession() = launchAction {
         val session = _state.value.activeSession ?: return@launchAction
         repository.finishSession(session.id)
         val summary = repository.summaryForSession(session.id)
         _state.value = _state.value.copy(lastSummary = summary)
+        refresh()
+    }
+
+    fun discardSession() = launchAction {
+        val session = _state.value.activeSession ?: return@launchAction
+        repository.discardSession(session.id)
         refresh()
     }
 
@@ -248,12 +343,23 @@ class WorkoutViewModel(
                 WorkoutExerciseUiItem(
                     item = detail.workoutExercise,
                     exercise = detail.exercise,
-                    sets = detail.sets,
+                    sets = detail.sets.sortedBy { it.setNumber },
                     previousSets = repository.previousSets(detail.exercise.id),
                 )
             }
         }.orEmpty()
-        _state.value = _state.value.copy(activeSession = session, sessionItems = items)
+        val previousSessionId = _state.value.activeSession?.id
+        val collapsed = if (session != null && session.id != previousSessionId) {
+            // Al abrir una sesión, muestra el primer ejercicio y pliega el resto.
+            items.drop(1).map { it.item.id }.toSet()
+        } else {
+            _state.value.collapsedExerciseIds.intersect(items.map { it.item.id }.toSet())
+        }
+        _state.value = _state.value.copy(
+            activeSession = session,
+            sessionItems = items,
+            collapsedExerciseIds = collapsed,
+        )
     }
 
     private fun launchAction(action: suspend () -> Unit) {
@@ -275,4 +381,3 @@ class WorkoutViewModelFactory(
         return WorkoutViewModel(repository, profileStore, routineRepository) as T
     }
 }
-

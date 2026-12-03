@@ -59,6 +59,10 @@ fun WorkoutAnalyticsContent(rows: List<WorkoutAnalyticsSetRow>, sessions: List<W
                 Metric("Volumen total", "${Format.num(summary.volumeKg)} kg", Modifier.weight(1f))
                 Metric("Duración media", summary.averageDurationMinutes?.let { "${it.toInt()} min" } ?: "—", Modifier.weight(1f))
             }
+            summary.averageRir?.let { rir ->
+                Spacer(Modifier.height(10.dp))
+                Metric("RIR medio", Format.num(rir), Modifier.fillMaxWidth())
+            }
             Text("Volumen = peso × repeticiones. Solo se cuentan series efectivas completadas.", color = TapeTextMuted)
         }
         SectionCard(title = "Series semanales por grupo muscular") {
