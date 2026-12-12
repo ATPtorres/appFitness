@@ -9,7 +9,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -40,6 +45,8 @@ import com.tapelog.app.domain.calc.PlateCalculator
 import com.tapelog.app.domain.model.Profile
 import com.tapelog.app.domain.model.WeightUnit
 import com.tapelog.app.ui.common.NumField
+import com.tapelog.app.ui.common.PlateSelectorDialog
+import com.tapelog.app.ui.common.PlateStack
 import com.tapelog.app.ui.common.RowButton
 import com.tapelog.app.ui.common.ScreenScaffold
 import com.tapelog.app.ui.common.SectionCard
@@ -56,6 +63,7 @@ fun PlatesTimerScreen(onBack: () -> Unit) {
     var target by remember { mutableStateOf("") }
     var bar by remember { mutableStateOf(if (unit == WeightUnit.KG) "20" else "45") }
     var platesText by remember { mutableStateOf(profile.platesKgCsv) }
+    var showPlatePicker by remember { mutableStateOf(false) }
 
     LaunchedEffect(profile.preferredUnit, profile.platesKgCsv, profile.defaultBarWeightKg) {
         unit = profile.preferredUnit
@@ -108,9 +116,19 @@ fun PlatesTimerScreen(onBack: () -> Unit) {
                     Spacer(Modifier.height(10.dp))
                     NumField("Discos disponibles (separados por comas, en ${unit.label})", platesText, { platesText = it }, modifier = Modifier.fillMaxWidth())
                     Spacer(Modifier.height(10.dp))
+                    Button(
+                        onClick = { showPlatePicker = true },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(containerColor = TapeYellow, contentColor = androidx.compose.ui.graphics.Color(0xFF1A1A1A)),
+                    ) {
+                        Icon(Icons.Default.Add, contentDescription = null)
+                        Spacer(Modifier.padding(horizontal = 3.dp))
+                        Text("Añadir discos con el selector rápido")
+                    }
+                    Spacer(Modifier.height(10.dp))
                     if (plan != null) {
-                        Text("Discos por lado: ${plan.platesPerSideText}", color = TapeText, style = tabularBody)
                         Text("Peso real en barra: ${Format.num(plan.achievedTotal)} ${unit.label}", color = TapeYellow, style = tabularBody)
+                        PlateStack(items = plan.items, unit = unit)
                         Text(
                             "Diferencia vs objetivo: ${Format.signed(plan.deltaKg, 1, unit.label)}",
                             color = if (plan.deltaKg > 0.0001) TapeGreen else TapeRed,
@@ -124,6 +142,32 @@ fun PlatesTimerScreen(onBack: () -> Unit) {
             item { RestTimerCard() }
             item { Spacer(Modifier.height(16.dp)) }
         }
+    }
+
+    if (showPlatePicker) {
+        PlateSelectorDialog(
+            initialWeightDisplay = target,
+            unit = unit,
+            barWeightKg = profile.defaultBarWeightKg,
+            availablePlatesKg = profile.platesKgCsv.split(",")
+                .mapNotNull { it.trim().replace(',', '.').toDoubleOrNull() }
+                .filter { it > 0.0 },
+            onDismiss = { showPlatePicker = false },
+            onConfirm = { displayWeight, selectedUnit ->
+                if (selectedUnit != unit) {
+                    val oldUnit = unit
+                    val barKg = (bar.parseDouble() ?: profile.defaultBarWeightKg.fromKg(oldUnit)).toKg(oldUnit)
+                    val platesKg = platesText.split(",")
+                        .mapNotNull { it.trim().parseDouble() }
+                        .map { it.toKg(oldUnit) }
+                    unit = selectedUnit
+                    bar = Format.num(barKg.fromKg(selectedUnit), 1)
+                    platesText = platesKg.joinToString(",") { Format.num(it.fromKg(selectedUnit), 2) }
+                }
+                target = Format.num(displayWeight, 2).trimEnd('0').trimEnd('.')
+                showPlatePicker = false
+            },
+        )
     }
 }
 

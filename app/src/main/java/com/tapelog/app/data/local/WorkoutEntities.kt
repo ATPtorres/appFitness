@@ -8,6 +8,8 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 import androidx.room.Relation
 import com.tapelog.app.domain.model.MuscleGroup
+import com.tapelog.app.domain.model.SetDrop
+import com.tapelog.app.domain.model.SetDrops
 import com.tapelog.app.domain.model.WeightUnit
 
 @Entity(
@@ -24,9 +26,12 @@ data class ExerciseEntity(
     val createdAt: Long = System.currentTimeMillis(),
     /** Unidad preferida del ejercicio (KG/LB), persistida entre sesiones. */
     @ColumnInfo(defaultValue = "'KG'") val preferredUnit: String = "KG",
+    /** Identificadores de músculos secundarios separados por comas. */
+    @ColumnInfo(defaultValue = "''") val secondaryMuscles: String = "",
 ) {
     /** Vista tipada del grupo muscular almacenado. */
     val muscleGroup: MuscleGroup get() = MuscleGroup.fromLegacy(primaryMuscle)
+    val secondaryMuscleGroups: List<MuscleGroup> get() = MuscleGroup.fromCsv(secondaryMuscles)
     val unit: WeightUnit get() = if (preferredUnit == "LB") WeightUnit.LB else WeightUnit.KG
 }
 
@@ -103,17 +108,36 @@ data class WorkoutSetEntity(
     /** El peso siempre se almacena en kg; la interfaz convierte a la unidad del ejercicio. */
     val weightKg: Double? = null,
     val repetitions: Int? = null,
+    /** Duración en segundos cuando la serie se registra por tiempo (plancha, isométrico…). */
+    val durationSeconds: Int? = null,
     /** Único indicador de esfuerzo: repeticiones en reserva. */
     val rir: Double? = null,
     val isCompleted: Boolean = false,
     val completedAt: Long? = null,
     @ColumnInfo(defaultValue = "'EFFECTIVE'") val setType: String = TYPE_EFFECTIVE,
+    /** Repeticiones o tiempo. Cada serie puede tener su propio modo. */
+    @ColumnInfo(defaultValue = "'REPS'") val trackingType: String = TYPE_REPS,
+    /** Marca una serie efectiva llevada al fallo muscular. */
+    @ColumnInfo(defaultValue = "0") val isFailure: Boolean = false,
+    /** Bajadas de peso/repeticiones del dropset en formato `pesoKg:reps;…`. */
+    @ColumnInfo(defaultValue = "''") val dropsCsv: String = "",
 ) {
     val isWarmup: Boolean get() = setType == TYPE_WARMUP
-    val hasData: Boolean get() = weightKg != null || repetitions != null || rir != null
-    val volumeKg: Double get() = if (isCompleted && !isWarmup) (weightKg ?: 0.0) * (repetitions ?: 0) else 0.0
+    val isTimed: Boolean get() = trackingType == TYPE_TIME
+    val drops: List<SetDrop> get() = SetDrops.parse(dropsCsv)
+    val isDropSet: Boolean get() = drops.isNotEmpty()
+    val hasData: Boolean
+        get() = weightKg != null || repetitions != null || durationSeconds != null || rir != null ||
+            isFailure || dropsCsv.isNotBlank()
+    val volumeKg: Double
+        get() = if (isCompleted && !isWarmup && !isTimed) {
+            (weightKg ?: 0.0) * (repetitions ?: 0) + drops.sumOf { it.volumeKg }
+        } else {
+            0.0
+        }
     val estimatedOneRmKg: Double?
         get() {
+            if (isTimed) return null
             val weight = weightKg ?: return null
             val reps = repetitions ?: return null
             return if (weight > 0.0 && reps in 1..30) weight * (1.0 + reps / 30.0) else null
@@ -122,6 +146,8 @@ data class WorkoutSetEntity(
     companion object {
         const val TYPE_WARMUP = "WARMUP"
         const val TYPE_EFFECTIVE = "EFFECTIVE"
+        const val TYPE_REPS = "REPS"
+        const val TYPE_TIME = "TIME"
     }
 }
 

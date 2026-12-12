@@ -40,8 +40,10 @@ interface WorkoutDao {
     @Query("""
         SELECT s.id AS sessionId, s.startedAt AS startedAt, s.endedAt AS endedAt,
                e.id AS exerciseId, e.name AS exerciseName, e.primaryMuscle AS primaryMuscle,
+               e.secondaryMuscles AS secondaryMuscles,
                ws.setType AS setType, ws.weightKg AS weightKg, ws.repetitions AS repetitions,
-               ws.rir AS rir, ws.completedAt AS completedAt
+               ws.rir AS rir, ws.completedAt AS completedAt, ws.isFailure AS isFailure,
+               ws.dropsCsv AS dropsCsv
         FROM workout_sets AS ws
         INNER JOIN session_exercises AS se ON se.id = ws.workoutExerciseId
         INNER JOIN workout_sessions AS s ON s.id = se.sessionId

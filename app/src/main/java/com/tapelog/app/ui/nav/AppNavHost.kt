@@ -45,12 +45,19 @@ import com.tapelog.app.ui.detail.DetailScreen
 import com.tapelog.app.ui.edit.RecordEditScreen
 import com.tapelog.app.ui.gallery.PhotoViewerScreen
 import com.tapelog.app.ui.history.HistoryScreen
+import com.tapelog.app.ui.home.HomeScreen
+import com.tapelog.app.ui.home.RoutineDetailScreen
 import com.tapelog.app.ui.photos.PhotoProgressScreen
 import com.tapelog.app.ui.recomp.RecompositionScreen
 import com.tapelog.app.ui.settings.DashboardCustomizeScreen
 import com.tapelog.app.ui.settings.SettingsScreen
 import com.tapelog.app.ui.strength.StrengthRecordEditScreen
 import com.tapelog.app.ui.strength.StrengthRecordsScreen
+import com.tapelog.app.ui.workout.ActiveWorkoutScreen
+import com.tapelog.app.ui.workout.WorkoutExercisesScreen
+import com.tapelog.app.ui.workout.WorkoutHistoryScreen
+import com.tapelog.app.ui.workout.WorkoutRoutinesScreen
+import com.tapelog.app.ui.workout.WorkoutStatsScreen
 import com.tapelog.app.ui.workout.WorkoutViewModel
 import com.tapelog.app.ui.workout.WorkoutViewModelFactory
 import com.tapelog.app.ui.workout.WorkoutsScreen
@@ -61,8 +68,11 @@ private data class TabItem(val label: String, val icon: androidx.compose.ui.grap
 fun AppNavHost() {
     val navController = rememberNavController()
     val app = LocalContext.current.applicationContext as TapelogApp
+    val workoutViewModel: WorkoutViewModel = viewModel(
+        factory = WorkoutViewModelFactory(app.container.workoutRepository, app.container.profileStore, app.container.workoutRoutineRepository)
+    )
     val tabs = listOf(
-        TabItem("Inicio", Icons.Default.Home, Routes.DASHBOARD),
+        TabItem("Inicio", Icons.Default.Home, Routes.HOME),
         TabItem("Body", Icons.AutoMirrored.Filled.List, Routes.HISTORY),
         TabItem("Entrenos", Icons.Default.FitnessCenter, Routes.WORKOUTS),
         TabItem("Herramientas", Icons.Default.Build, Routes.CALC_MENU),
@@ -88,13 +98,41 @@ fun AppNavHost() {
     ) { padding ->
         NavHost(
             navController = navController,
-            startDestination = Routes.DASHBOARD,
+            startDestination = Routes.HOME,
             modifier = Modifier.padding(padding),
             enterTransition = { fadeIn(tween(180)) + slideInHorizontally(tween(220)) { it / 10 } },
             exitTransition = { fadeOut(tween(140)) + slideOutHorizontally(tween(180)) { -it / 12 } },
             popEnterTransition = { fadeIn(tween(180)) + slideInHorizontally(tween(220)) { -it / 10 } },
             popExitTransition = { fadeOut(tween(140)) + slideOutHorizontally(tween(180)) { it / 12 } },
         ) {
+            composable(Routes.HOME) {
+                HomeScreen(
+                    onOpenDashboard = { navController.navigate(Routes.DASHBOARD) },
+                    onOpenWorkouts = { navController.navigate(Routes.WORKOUTS) },
+                    onOpenHistory = { navController.navigate(Routes.HISTORY) },
+                    onOpenStrength = { navController.navigate(Routes.STRENGTH) },
+                    onOpenAnalytics = { navController.navigate(Routes.analytics()) },
+                    onOpenPhotos = { navController.navigate(Routes.PHOTO_PROGRESS) },
+                    onOpenTools = { navController.navigate(Routes.CALC_MENU) },
+                    onOpenSettings = { navController.navigate(Routes.SETTINGS) },
+                    onNewRecord = { navController.navigate(Routes.edit(0)) },
+                    onOpenRoutine = { navController.navigate(Routes.routineDetail(it)) },
+                )
+            }
+            composable(
+                route = Routes.ROUTINE_DETAIL,
+                arguments = listOf(navArgument("routineId") { type = NavType.LongType }),
+            ) { entry ->
+                RoutineDetailScreen(
+                    routineId = entry.arguments?.getLong("routineId") ?: 0L,
+                    onBack = { navController.popBackStack() },
+                    onStarted = {
+                        navController.navigate(Routes.WORKOUT_ACTIVE) {
+                            launchSingleTop = true
+                        }
+                    },
+                )
+            }
             composable(Routes.DASHBOARD) {
                 DashboardScreen(
                     onNewRecord = { navController.navigate(Routes.edit(0)) },
@@ -122,10 +160,45 @@ fun AppNavHost() {
                 )
             }
             composable(Routes.WORKOUTS) {
-                val workoutViewModel: WorkoutViewModel = viewModel(
-                    factory = WorkoutViewModelFactory(app.container.workoutRepository, app.container.profileStore, app.container.workoutRoutineRepository)
+                WorkoutsScreen(
+                    viewModel = workoutViewModel,
+                    onOpenActive = { navController.navigate(Routes.WORKOUT_ACTIVE) },
+                    onOpenRoutines = { navController.navigate(Routes.WORKOUT_ROUTINES) },
+                    onOpenExercises = { navController.navigate(Routes.WORKOUT_EXERCISES) },
+                    onOpenHistory = { navController.navigate(Routes.WORKOUT_HISTORY) },
+                    onOpenStats = { navController.navigate(Routes.WORKOUT_STATS) },
                 )
-                WorkoutsScreen(workoutViewModel)
+            }
+            composable(Routes.WORKOUT_ACTIVE) {
+                ActiveWorkoutScreen(
+                    viewModel = workoutViewModel,
+                    onBack = { navController.popBackStack() },
+                )
+            }
+            composable(Routes.WORKOUT_ROUTINES) {
+                WorkoutRoutinesScreen(
+                    viewModel = workoutViewModel,
+                    onBack = { navController.popBackStack() },
+                    onOpenActive = { navController.navigate(Routes.WORKOUT_ACTIVE) },
+                )
+            }
+            composable(Routes.WORKOUT_EXERCISES) {
+                WorkoutExercisesScreen(
+                    viewModel = workoutViewModel,
+                    onBack = { navController.popBackStack() },
+                )
+            }
+            composable(Routes.WORKOUT_HISTORY) {
+                WorkoutHistoryScreen(
+                    viewModel = workoutViewModel,
+                    onBack = { navController.popBackStack() },
+                )
+            }
+            composable(Routes.WORKOUT_STATS) {
+                WorkoutStatsScreen(
+                    viewModel = workoutViewModel,
+                    onBack = { navController.popBackStack() },
+                )
             }
             composable(Routes.CALC_MENU) {
                 CalcMenuScreen(onOpen = { navController.navigate(it) })

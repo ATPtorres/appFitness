@@ -7,6 +7,7 @@ import com.tapelog.app.data.ProfileStore
 import com.tapelog.app.data.WorkoutRepository
 import com.tapelog.app.data.WorkoutRoutineRepository
 import com.tapelog.app.data.local.ExerciseEntity
+import com.tapelog.app.data.local.RoutineFolderEntity
 import com.tapelog.app.data.local.WorkoutAnalyticsSetRow
 import com.tapelog.app.data.local.WorkoutExerciseEntity
 import com.tapelog.app.data.local.WorkoutRoutineExerciseEntity
@@ -32,14 +33,19 @@ data class WorkoutExerciseUiItem(
 ) {
     val unit: WeightUnit get() = item.weightUnit
     val completedSets: Int get() = sets.count { it.isCompleted && !it.isWarmup }
-    val completedVolumeKg: Double get() = sets.filter { it.isCompleted && !it.isWarmup }
-        .sumOf { (it.weightKg ?: 0.0) * (it.repetitions ?: 0) }
+    val completedVolumeKg: Double get() = sets.filter { it.isCompleted && !it.isWarmup && !it.isTimed }
+        .sumOf { set -> (set.weightKg ?: 0.0) * (set.repetitions ?: 0) + set.drops.sumOf { it.volumeKg } }
+    val completedTimedSeconds: Int get() = sets
+        .filter { it.isCompleted && !it.isWarmup && it.isTimed }
+        .sumOf { it.durationSeconds ?: 0 }
     val previousBestKg: Double? get() = previousSets
-        .filter { it.isCompleted && !it.isWarmup }
+        .filter { it.isCompleted && !it.isWarmup && !it.isTimed }
         .maxOfOrNull { (it.weightKg ?: 0.0) * (it.repetitions ?: 0) }
     val currentBestKg: Double? get() = sets
-        .filter { it.isCompleted && !it.isWarmup }
+        .filter { it.isCompleted && !it.isWarmup && !it.isTimed }
         .maxOfOrNull { (it.weightKg ?: 0.0) * (it.repetitions ?: 0) }
+    val failureSets: Int get() = sets.count { it.isCompleted && it.isFailure && !it.isWarmup }
+    val dropSets: Int get() = sets.count { it.isCompleted && it.isDropSet && !it.isWarmup }
     val isPersonalRecord: Boolean
         get() {
             val previous = previousBestKg ?: return false
@@ -53,10 +59,15 @@ data class WorkoutUiState(
     val sessions: List<WorkoutSessionEntity> = emptyList(),
     val analyticsRows: List<WorkoutAnalyticsSetRow> = emptyList(),
     val routines: List<WorkoutRoutineWithExercises> = emptyList(),
+    val folders: List<RoutineFolderEntity> = emptyList(),
     val activeSession: WorkoutSessionEntity? = null,
     val sessionItems: List<WorkoutExerciseUiItem> = emptyList(),
     val collapsedExerciseIds: Set<Long> = emptySet(),
     val preferredUnit: WeightUnit = WeightUnit.KG,
+    val defaultBarWeightKg: Double = 20.0,
+    val availablePlatesKg: List<Double> = emptyList(),
+    val primaryMuscleWeight: Double = 1.0,
+    val secondaryMuscleWeight: Double = 0.5,
     val error: String? = null,
     val lastSummary: WorkoutSummary? = null,
 )
@@ -72,9 +83,20 @@ class WorkoutViewModel(
     init {
         viewModelScope.launch {
             combine(repository.exercises, repository.sessions, profileStore.profile) { exercises, sessions, profile ->
-                Triple(exercises, sessions, profile.preferredUnit)
-            }.collect { (exercises, sessions, unit) ->
-                _state.value = _state.value.copy(exercises = exercises, sessions = sessions, preferredUnit = unit)
+                exercises to (sessions to profile)
+            }.collect { (exercises, sessionProfile) ->
+                val (sessions, profile) = sessionProfile
+                _state.value = _state.value.copy(
+                    exercises = exercises,
+                    sessions = sessions,
+                    preferredUnit = profile.preferredUnit,
+                    defaultBarWeightKg = profile.defaultBarWeightKg,
+                    availablePlatesKg = profile.platesKgCsv.split(",")
+                        .mapNotNull { it.trim().replace(',', '.').toDoubleOrNull() }
+                        .filter { it > 0.0 },
+                    primaryMuscleWeight = profile.primaryMuscleSetWeight,
+                    secondaryMuscleWeight = profile.secondaryMuscleSetWeight,
+                )
             }
         }
         viewModelScope.launch {
@@ -87,11 +109,18 @@ class WorkoutViewModel(
                 _state.value = _state.value.copy(routines = routines)
             }
         }
+        viewModelScope.launch {
+            routineRepository.folders.collect { folders ->
+                _state.value = _state.value.copy(folders = folders)
+            }
+        }
         refreshActiveSession()
     }
 
     // Rutinas
-    fun createRoutine(name: String) = launchAction { routineRepository.createRoutine(name) }
+    fun createRoutine(name: String, folderId: Long? = null) = launchAction {
+        routineRepository.createRoutine(name, folderId = folderId)
+    }
 
     fun duplicateRoutine(id: Long) = launchAction { routineRepository.duplicateRoutine(id) }
 
@@ -101,6 +130,17 @@ class WorkoutViewModel(
 
     fun deleteRoutine(id: Long) = launchAction { routineRepository.deleteRoutine(id) }
 
+    // Carpetas de rutinas
+    fun createFolder(name: String) = launchAction { routineRepository.createFolder(name) }
+
+    fun renameFolder(id: Long, name: String) = launchAction { routineRepository.renameFolder(id, name) }
+
+    fun deleteFolder(id: Long) = launchAction { routineRepository.deleteFolder(id) }
+
+    fun moveRoutineToFolder(routineId: Long, folderId: Long?) = launchAction {
+        routineRepository.setRoutineFolder(routineId, folderId)
+    }
+
     fun removeExerciseFromRoutine(item: WorkoutRoutineExerciseEntity) = launchAction {
         routineRepository.removeExercise(item)
     }
@@ -108,9 +148,14 @@ class WorkoutViewModel(
     fun addExerciseToRoutine(
         routineId: Long, exerciseId: Long, sets: Int, reps: String,
         displayWeight: Double?, unit: String, restSeconds: Int,
+        targetType: String = "REPS", targetDurationSeconds: Int? = null,
     ) = launchAction {
         val weightKg = displayWeight?.let { if (unit == "LB") it / 2.2046226218 else it }
-        routineRepository.addExercise(routineId, exerciseId, sets, reps, weightKg, restSeconds)
+        routineRepository.addExercise(
+            routineId, exerciseId, sets, reps, weightKg, restSeconds,
+            targetType = targetType,
+            targetDurationSeconds = targetDurationSeconds,
+        )
     }
 
     fun startRoutine(routineId: Long) = launchAction {
@@ -140,10 +185,22 @@ class WorkoutViewModel(
     fun createExercise(
         name: String,
         muscle: MuscleGroup,
+        secondaryMuscles: List<MuscleGroup> = emptyList(),
         notes: String = "",
         preferredUnit: String = _state.value.preferredUnit.name,
     ) = launchAction {
-        repository.createExercise(name, muscle, notes, preferredUnit)
+        repository.createExercise(name, muscle, secondaryMuscles, notes, preferredUnit)
+        refresh()
+    }
+
+    fun updateExercise(
+        exercise: ExerciseEntity,
+        name: String,
+        muscle: MuscleGroup,
+        secondaryMuscles: List<MuscleGroup>,
+        preferredUnit: String,
+    ) = launchAction {
+        repository.updateExercise(exercise, name, muscle, secondaryMuscles, preferredUnit)
         refresh()
     }
 
@@ -241,6 +298,21 @@ class WorkoutViewModel(
         refresh()
     }
 
+    fun toggleFailure(set: WorkoutSetEntity) = launchAction {
+        repository.setFailure(set.id, !set.isFailure)
+        refresh()
+    }
+
+    fun addDrop(set: WorkoutSetEntity, displayWeight: Double, unit: String, repetitions: Int) = launchAction {
+        repository.addDrop(set.id, displayWeight, unit, repetitions)
+        refresh()
+    }
+
+    fun removeDrop(set: WorkoutSetEntity, index: Int) = launchAction {
+        repository.removeDrop(set.id, index)
+        refresh()
+    }
+
     fun saveSet(set: WorkoutSetEntity, displayWeight: Double?, unit: String) = launchAction {
         repository.saveSet(set, displayWeight, unit)
         refresh()
@@ -331,7 +403,8 @@ class WorkoutViewModel(
         _state.value = _state.value.copy(error = null)
     }
 
-    private fun refreshActiveSession() = launchAction { refresh() }
+    /** Recarga la sesión activa al volver a la pestaña de entrenamientos. */
+    fun refreshActiveSession() = launchAction { refresh() }
 
     private suspend fun refresh() {
         var session = repository.activeSession()

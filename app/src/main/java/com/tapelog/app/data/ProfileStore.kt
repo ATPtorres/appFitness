@@ -33,6 +33,8 @@ class ProfileStore(private val context: Context) {
         val PLATES = stringPreferencesKey("plates_csv")
         val BASELINE = stringPreferencesKey("baseline")
         val DASHBOARD_METRICS = stringPreferencesKey("dashboard_metrics")
+        val PRIMARY_MUSCLE_WEIGHT = doublePreferencesKey("primary_muscle_set_weight")
+        val SECONDARY_MUSCLE_WEIGHT = doublePreferencesKey("secondary_muscle_set_weight")
     }
 
     val profile: Flow<Profile> = context.profileDataStore.data.map { p ->
@@ -51,6 +53,8 @@ class ProfileStore(private val context: Context) {
             platesKgCsv = p[Keys.PLATES] ?: "25,20,15,10,5,2.5,1.25",
             compareBaseline = p[Keys.BASELINE]
                 ?.let { runCatching { CompareBaseline.valueOf(it) }.getOrNull() } ?: CompareBaseline.LAST,
+            primaryMuscleSetWeight = p[Keys.PRIMARY_MUSCLE_WEIGHT] ?: 1.0,
+            secondaryMuscleSetWeight = p[Keys.SECONDARY_MUSCLE_WEIGHT] ?: 0.5,
         )
     }
 
@@ -71,6 +75,8 @@ class ProfileStore(private val context: Context) {
             p[Keys.BAR_UNIT_MIGRATED] = true
             p[Keys.PLATES] = next.platesKgCsv
             p[Keys.BASELINE] = next.compareBaseline.name
+            p[Keys.PRIMARY_MUSCLE_WEIGHT] = next.primaryMuscleSetWeight
+            p[Keys.SECONDARY_MUSCLE_WEIGHT] = next.secondaryMuscleSetWeight
         }
     }
 

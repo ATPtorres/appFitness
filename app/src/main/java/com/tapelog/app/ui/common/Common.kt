@@ -78,13 +78,14 @@ fun NumField(
     modifier: Modifier = Modifier,
     unit: String? = null,
     enabled: Boolean = true,
+    required: Boolean = false,
 ) {
     OutlinedTextField(
         value = value,
         onValueChange = { t ->
             if (t.all { it.isDigit() || it == '.' || it == '-' || it == ',' }) onValueChange(t.replace(',', '.'))
         },
-        label = { Text(label) },
+        label = { Text(if (required) "$label *" else label) },
         suffix = { if (unit != null) Text(unit, color = TapeTextMuted) },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
         singleLine = true,
@@ -121,6 +122,35 @@ fun StatBlock(label: String, value: String, unit: String, modifier: Modifier = M
             "$value $unit",
             color = if (accent) TapeYellow else TapeText,
             style = tabularBody,
+        )
+    }
+}
+
+/** Leyenda breve para formularios: los asteriscos indican campos obligatorios. */
+@Composable
+fun FormLegend(modifier: Modifier = Modifier, text: String = "Los campos con * son obligatorios.") {
+    Text(text, color = TapeTextMuted, style = tabularBody, modifier = modifier)
+}
+
+/**
+ * Barra inferior fija para la acción principal de un formulario.
+ * Mantiene el botón al alcance del pulgar y separa la acción del contenido desplazable.
+ */
+@Composable
+fun StickyActionBar(
+    modifier: Modifier = Modifier,
+    content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit,
+) {
+    androidx.compose.material3.Surface(
+        color = TapeSurface,
+        shadowElevation = 12.dp,
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            content = content,
         )
     }
 }

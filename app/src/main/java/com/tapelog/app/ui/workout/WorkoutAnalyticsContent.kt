@@ -31,9 +31,22 @@ import java.util.Locale
 import kotlin.math.max
 
 @Composable
-fun WorkoutAnalyticsContent(rows: List<WorkoutAnalyticsSetRow>, sessions: List<WorkoutSessionEntity>) {
+fun WorkoutAnalyticsContent(
+    rows: List<WorkoutAnalyticsSetRow>,
+    sessions: List<WorkoutSessionEntity>,
+    primaryMuscleWeight: Double = 1.0,
+    secondaryMuscleWeight: Double = 0.5,
+) {
     var period by remember { mutableStateOf(WorkoutAnalyticsPeriod.DAYS_30) }
-    val summary = remember(rows, sessions, period) { WorkoutAnalyticsCalculator.calculate(rows, sessions, period) }
+    val summary = remember(rows, sessions, period, primaryMuscleWeight, secondaryMuscleWeight) {
+        WorkoutAnalyticsCalculator.calculate(
+            rows = rows,
+            sessions = sessions,
+            period = period,
+            primaryMuscleWeight = primaryMuscleWeight,
+            secondaryMuscleWeight = secondaryMuscleWeight,
+        )
+    }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SectionCard(title = "Periodo de análisis") {
@@ -66,20 +79,20 @@ fun WorkoutAnalyticsContent(rows: List<WorkoutAnalyticsSetRow>, sessions: List<W
             Text("Volumen = peso × repeticiones. Solo se cuentan series efectivas completadas.", color = TapeTextMuted)
         }
         SectionCard(title = "Series semanales por grupo muscular") {
-            Text("Semana actual, de lunes a hoy. Solo se cuentan series efectivas completadas.", color = TapeTextMuted)
+            Text("Semana actual, de lunes a hoy. Principal = 1 serie; secundario = 0.5 series.", color = TapeTextMuted)
             if (summary.weeklyMuscleSets.isEmpty()) {
                 Text("Aún no hay series efectivas esta semana.", color = TapeTextMuted, modifier = Modifier.padding(top = 8.dp))
             } else {
-                val maxWeeklySets = max(1, summary.weeklyMuscleSets.maxOf { it.effectiveSets })
+                val maxWeeklySets = max(1.0, summary.weeklyMuscleSets.maxOf { it.weightedSets })
                 summary.weeklyMuscleSets.forEach { muscle ->
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(top = 10.dp)) {
                         Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
                             Text(muscle.muscle.displayName)
-                            Text("${muscle.effectiveSets} series")
+                            Text(formatWeightedSets(muscle.weightedSets))
                         }
                         Box(Modifier.fillMaxWidth().height(9.dp).background(androidx.compose.material3.MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(8.dp))) {
                             Box(
-                                Modifier.fillMaxWidth(muscle.effectiveSets.toFloat() / maxWeeklySets).height(9.dp)
+                                Modifier.fillMaxWidth((muscle.weightedSets / maxWeeklySets).toFloat().coerceIn(0f, 1f)).height(9.dp)
                                     .background(Color(muscle.muscle.color), RoundedCornerShape(8.dp))
                             )
                         }
@@ -89,17 +102,17 @@ fun WorkoutAnalyticsContent(rows: List<WorkoutAnalyticsSetRow>, sessions: List<W
             }
         }
         SectionCard(title = "Volumen por grupo muscular") {
-            Text("Corresponde al periodo seleccionado y al músculo principal de cada ejercicio.", color = TapeTextMuted)
-            val maxSets = max(1, summary.muscles.maxOfOrNull { it.effectiveSets } ?: 1)
+            Text("Corresponde al periodo seleccionado. Incluye secundarios con peso 0.5.", color = TapeTextMuted)
+            val maxSets = max(1.0, summary.muscles.maxOfOrNull { it.weightedSets } ?: 1.0)
             summary.muscles.forEach { muscle ->
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(top = 10.dp)) {
                     Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
                         Text(muscle.muscle.displayName)
-                        Text("${muscle.effectiveSets} series · ${muscle.sessions} sesiones")
+                        Text("${formatWeightedSets(muscle.weightedSets)} · ${muscle.sessions} sesiones")
                     }
                     Box(Modifier.fillMaxWidth().height(9.dp).background(androidx.compose.material3.MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(8.dp))) {
                         Box(
-                            Modifier.fillMaxWidth(muscle.effectiveSets.toFloat() / maxSets).height(9.dp)
+                            Modifier.fillMaxWidth((muscle.weightedSets / maxSets).toFloat().coerceIn(0f, 1f)).height(9.dp)
                                 .background(Color(muscle.muscle.color), RoundedCornerShape(8.dp))
                         )
                     }
@@ -154,4 +167,10 @@ private fun Metric(label: String, value: String, modifier: Modifier = Modifier) 
         Text(value, style = androidx.compose.material3.MaterialTheme.typography.titleLarge)
         Text(label, color = TapeTextMuted, style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
     }
+}
+
+private fun formatWeightedSets(value: Double): String {
+    val rounded = if (value % 1.0 == 0.0) value.toInt().toString() else String.format(java.util.Locale.US, "%.1f", value)
+    val label = if (value == 1.0) "serie" else "series"
+    return " "
 }

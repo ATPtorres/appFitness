@@ -11,6 +11,8 @@ import com.tapelog.app.data.local.WorkoutSessionEntity
 import com.tapelog.app.data.local.WorkoutSetEntity
 import com.tapelog.app.domain.WorkoutSummary
 import com.tapelog.app.domain.model.MuscleGroup
+import com.tapelog.app.domain.model.SetDrop
+import com.tapelog.app.domain.model.SetDrops
 import kotlinx.coroutines.flow.Flow
 
 class WorkoutRepository(
@@ -25,6 +27,7 @@ class WorkoutRepository(
     suspend fun createExercise(
         name: String,
         primaryMuscle: MuscleGroup,
+        secondaryMuscles: List<MuscleGroup> = emptyList(),
         notes: String = "",
         preferredUnit: String = "KG",
     ): Long {
@@ -36,6 +39,28 @@ class WorkoutRepository(
                 name = cleanName,
                 primaryMuscle = primaryMuscle.name,
                 notes = notes.trim(),
+                preferredUnit = normalizedUnit(preferredUnit),
+                secondaryMuscles = MuscleGroup.toCsv(secondaryMuscles.filter { it != primaryMuscle }),
+            )
+        )
+    }
+
+    /** Actualiza nombre, músculos y unidad sin perder el historial asociado al ejercicio. */
+    suspend fun updateExercise(
+        exercise: ExerciseEntity,
+        name: String,
+        primaryMuscle: MuscleGroup,
+        secondaryMuscles: List<MuscleGroup>,
+        preferredUnit: String,
+    ) {
+        val cleanName = name.trim()
+        require(cleanName.isNotEmpty()) { "Escribe el nombre del ejercicio." }
+        require(cleanName.length <= 80) { "El nombre no puede superar 80 caracteres." }
+        dao.updateExercise(
+            exercise.copy(
+                name = cleanName,
+                primaryMuscle = primaryMuscle.name,
+                secondaryMuscles = MuscleGroup.toCsv(secondaryMuscles.filter { it != primaryMuscle }),
                 preferredUnit = normalizedUnit(preferredUnit),
             )
         )
@@ -95,8 +120,10 @@ class WorkoutRepository(
                 setNumber = 1,
                 weightKg = source?.weightKg,
                 repetitions = source?.repetitions,
+                durationSeconds = source?.durationSeconds,
                 rir = source?.rir,
                 setType = source?.setType ?: WorkoutSetEntity.TYPE_EFFECTIVE,
+                trackingType = source?.trackingType ?: WorkoutSetEntity.TYPE_REPS,
             )
         )
         return itemId
@@ -177,10 +204,12 @@ class WorkoutRepository(
             .filter { it.sessionId == previousSessionId }
             .associateBy { it.exerciseId }
         val historicalSets = dao.allSets().groupBy { it.workoutExerciseId }
-        fun volume(sets: List<WorkoutSetEntity>) = sets.filter { it.isCompleted && it.setType == WorkoutSetEntity.TYPE_EFFECTIVE }
-            .sumOf { (it.weightKg ?: 0.0) * (it.repetitions ?: 0) }
+        fun volume(sets: List<WorkoutSetEntity>) = sets
+            .filter { it.isCompleted && it.setType == WorkoutSetEntity.TYPE_EFFECTIVE && !it.isTimed }
+            .sumOf { it.volumeKg }
         val sets = items.flatMap { it.sets }.filter { it.isCompleted && it.setType == WorkoutSetEntity.TYPE_EFFECTIVE }
         val rirValues = sets.mapNotNull { it.rir }
+        val timedSeconds = sets.filter { it.isTimed }.sumOf { it.durationSeconds ?: 0 }
         val previous = dao.previousCompletedSession(sessionId)?.let { old ->
             val oldItems = dao.sessionExercises(old.id)
             volume(oldItems.flatMap { it.sets }) to oldItems.flatMap { it.sets }.count { it.isCompleted && it.setType == WorkoutSetEntity.TYPE_EFFECTIVE }
@@ -188,8 +217,12 @@ class WorkoutRepository(
         val records = items.sumOf { current ->
             val historicalItem = historicalExercises[current.exercise.id]
             val best = historicalItem?.let { historicalSets[it.id].orEmpty() }
+                ?.filter { !it.isTimed }
                 ?.maxOfOrNull { (it.weightKg ?: 0.0) * (it.repetitions ?: 0) } ?: 0.0
-            current.sets.count { it.isCompleted && it.setType == WorkoutSetEntity.TYPE_EFFECTIVE && (it.weightKg ?: 0.0) * (it.repetitions ?: 0) > best }
+            current.sets.count {
+                it.isCompleted && it.setType == WorkoutSetEntity.TYPE_EFFECTIVE && !it.isTimed &&
+                    (it.weightKg ?: 0.0) * (it.repetitions ?: 0) > best
+            }
         }
         return WorkoutSummary(
             durationMillis = ((session.endedAt ?: System.currentTimeMillis()) - session.startedAt - session.totalPausedMillis).coerceAtLeast(0),
@@ -199,6 +232,7 @@ class WorkoutRepository(
             averageRir = rirValues.takeIf { it.isNotEmpty() }?.average(),
             previousVolumeKg = previous?.first,
             previousCompletedSets = previous?.second,
+            totalTimedSeconds = timedSeconds,
         )
     }
 
@@ -232,8 +266,10 @@ class WorkoutRepository(
                 setNumber = number,
                 weightKg = source?.weightKg,
                 repetitions = source?.repetitions,
+                durationSeconds = source?.durationSeconds,
                 rir = source?.rir,
                 setType = source?.setType ?: WorkoutSetEntity.TYPE_EFFECTIVE,
+                trackingType = source?.trackingType ?: WorkoutSetEntity.TYPE_REPS,
             )
         )
     }
@@ -242,16 +278,62 @@ class WorkoutRepository(
         require(displayWeight == null || (displayWeight.isFinite() && displayWeight >= 0.0)) {
             "El peso debe ser un número válido."
         }
+        require(set.trackingType == WorkoutSetEntity.TYPE_REPS || set.trackingType == WorkoutSetEntity.TYPE_TIME) {
+            "El modo de la serie no es válido."
+        }
         require(set.repetitions == null || set.repetitions >= 0) { "Las repeticiones no pueden ser negativas." }
+        require(set.durationSeconds == null || set.durationSeconds in 0..86_400) {
+            "La duración debe estar entre 0 y 86400 segundos."
+        }
         require(set.rir == null || set.rir in 0.0..10.0) { "El RIR debe estar entre 0 y 10." }
         val kg = displayWeight?.let { if (normalizedUnit(unit) == "LB") it / KG_PER_LB else it }
         dao.updateSet(set.copy(weightKg = kg))
     }
 
+    /** Marca o desmarca una serie efectiva como llevada al fallo. */
+    suspend fun setFailure(setId: Long, failure: Boolean) {
+        val latest = dao.getSet(setId) ?: error("No se encontró la serie.")
+        val session = dao.sessionForSet(setId) ?: error("No se encontró la sesión.")
+        require(session.status == WorkoutSessionEntity.STATUS_ACTIVE) { "El entrenamiento ya terminó." }
+        require(!latest.isWarmup) { "Las series de calentamiento no se marcan al fallo." }
+        dao.updateSet(latest.copy(isFailure = failure))
+    }
+
+    /** Añade una bajada de peso/repeticiones a la serie (dropset). */
+    suspend fun addDrop(setId: Long, displayWeight: Double, unit: String, repetitions: Int) {
+        require(displayWeight.isFinite() && displayWeight >= 0.0) { "El peso del drop debe ser válido." }
+        require(repetitions > 0) { "Las repeticiones del drop deben ser mayores que cero." }
+        val latest = dao.getSet(setId) ?: error("No se encontró la serie.")
+        val session = dao.sessionForSet(setId) ?: error("No se encontró la sesión.")
+        require(session.status == WorkoutSessionEntity.STATUS_ACTIVE) { "El entrenamiento ya terminó." }
+        require(!latest.isTimed) { "Los dropsets solo están disponibles en series por repeticiones." }
+        val drops = latest.drops + SetDrop(
+            weightKg = if (normalizedUnit(unit) == "LB") displayWeight / KG_PER_LB else displayWeight,
+            repetitions = repetitions,
+        )
+        require(drops.size <= MAX_DROPS_PER_SET) { "Cada serie admite como máximo $MAX_DROPS_PER_SET drops." }
+        dao.updateSet(latest.copy(dropsCsv = SetDrops.encode(drops)))
+    }
+
+    /** Elimina una bajada concreta de la serie. */
+    suspend fun removeDrop(setId: Long, index: Int) {
+        val latest = dao.getSet(setId) ?: error("No se encontró la serie.")
+        val session = dao.sessionForSet(setId) ?: error("No se encontró la sesión.")
+        require(session.status == WorkoutSessionEntity.STATUS_ACTIVE) { "El entrenamiento ya terminó." }
+        val drops = latest.drops.toMutableList()
+        require(index in drops.indices) { "El drop ya no existe." }
+        drops.removeAt(index)
+        dao.updateSet(latest.copy(dropsCsv = SetDrops.encode(drops)))
+    }
+
     suspend fun completeSet(setId: Long): WorkoutSessionEntity {
         val updated = database.withTransaction {
             val latest = dao.getSet(setId) ?: error("No se encontró la serie.")
-            require(latest.repetitions != null) { "Añade las repeticiones antes de completar la serie." }
+            if (latest.isTimed) {
+                require((latest.durationSeconds ?: 0) > 0) { "Añade la duración antes de completar la serie." }
+            } else {
+                require(latest.repetitions != null) { "Añade las repeticiones antes de completar la serie." }
+            }
             require(!latest.isCompleted) { "Esta serie ya está completada." }
             val now = System.currentTimeMillis()
             val session = dao.sessionForSet(setId) ?: error("No se encontró la sesión.")
@@ -474,8 +556,10 @@ class WorkoutRepository(
                 next.copy(
                     weightKg = completed.weightKg,
                     repetitions = completed.repetitions,
+                    durationSeconds = completed.durationSeconds,
                     rir = completed.rir,
                     setType = completed.setType,
+                    trackingType = completed.trackingType,
                 )
             )
         }
@@ -485,5 +569,6 @@ class WorkoutRepository(
 
     private companion object {
         const val KG_PER_LB = 2.2046226218
+        const val MAX_DROPS_PER_SET = 10
     }
 }

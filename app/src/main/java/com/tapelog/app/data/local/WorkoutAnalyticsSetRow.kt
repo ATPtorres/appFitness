@@ -13,4 +13,7 @@ data class WorkoutAnalyticsSetRow(
     val repetitions: Int?,
     val rir: Double?,
     val completedAt: Long?,
+    val secondaryMuscles: String? = null,
+    val isFailure: Boolean = false,
+    val dropsCsv: String? = null,
 )

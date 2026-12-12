@@ -11,12 +11,14 @@ import com.tapelog.app.data.local.WorkoutExerciseEntity
 import com.tapelog.app.data.local.WorkoutSetEntity
 import com.tapelog.app.data.local.WorkoutRoutineEntity
 import com.tapelog.app.data.local.WorkoutRoutineExerciseEntity
+import com.tapelog.app.data.local.RoutineFolderEntity
 import com.tapelog.app.data.local.StrengthRecordDao
 import com.tapelog.app.data.local.StrengthRecordEntity
 import com.tapelog.app.domain.StrengthStats
 import com.tapelog.app.domain.calc.BodyComposition
 import com.tapelog.app.domain.model.MuscleGroup
 import com.tapelog.app.domain.model.PhotoType
+import com.tapelog.app.domain.model.SetDrops
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -66,7 +68,7 @@ data class PhotoDto(
 data class StrengthRecordDto(val id: Long, val timestamp: Long, val squat1rmKg: Double? = null, val bench1rmKg: Double? = null, val deadlift1rmKg: Double? = null, val note: String = "")
 
 @Serializable
-data class ExerciseDto(val id: Long, val name: String, val primaryMuscle: String? = null, val notes: String = "", val isArchived: Boolean = false, val createdAt: Long, val preferredUnit: String = "KG")
+data class ExerciseDto(val id: Long, val name: String, val primaryMuscle: String? = null, val notes: String = "", val isArchived: Boolean = false, val createdAt: Long, val preferredUnit: String = "KG", val secondaryMuscles: String = "")
 
 @Serializable
 data class WorkoutSessionDto(val id: Long, val startedAt: Long, val endedAt: Long? = null, val status: String, val unit: String, val notes: String = "", val pausedAt: Long? = null, val totalPausedMillis: Long = 0, val restEndAt: Long? = null, val restRemainingMillis: Long? = null)
@@ -76,18 +78,21 @@ data class WorkoutExerciseDto(val id: Long, val sessionId: Long, val exerciseId:
 
 /** El RIR es el único indicador de esfuerzo desde la versión 6 del respaldo. */
 @Serializable
-data class WorkoutSetDto(val id: Long, val workoutExerciseId: Long, val setNumber: Int, val weightKg: Double? = null, val repetitions: Int? = null, val rir: Double? = null, val isCompleted: Boolean = false, val completedAt: Long? = null, val setType: String = "EFFECTIVE")
+data class WorkoutSetDto(val id: Long, val workoutExerciseId: Long, val setNumber: Int, val weightKg: Double? = null, val repetitions: Int? = null, val rir: Double? = null, val isCompleted: Boolean = false, val completedAt: Long? = null, val setType: String = "EFFECTIVE", val durationSeconds: Int? = null, val trackingType: String = "REPS", val isFailure: Boolean = false, val dropsCsv: String = "")
 
 @Serializable
-data class WorkoutRoutineDto(val id: Long, val name: String, val notes: String = "", val createdAt: Long, val updatedAt: Long)
+data class RoutineFolderDto(val id: Long, val name: String, val createdAt: Long = 0L, val updatedAt: Long = 0L)
 
 @Serializable
-data class WorkoutRoutineExerciseDto(val id: Long, val routineId: Long, val exerciseId: Long, val orderIndex: Int, val targetSets: Int, val targetReps: String, val suggestedWeightKg: Double? = null, val restSeconds: Int, val supersetGroupId: String? = null, val notes: String = "")
+data class WorkoutRoutineDto(val id: Long, val name: String, val notes: String = "", val createdAt: Long, val updatedAt: Long, val folderId: Long? = null)
+
+@Serializable
+data class WorkoutRoutineExerciseDto(val id: Long, val routineId: Long, val exerciseId: Long, val orderIndex: Int, val targetSets: Int, val targetReps: String, val suggestedWeightKg: Double? = null, val restSeconds: Int, val supersetGroupId: String? = null, val notes: String = "", val targetType: String = "REPS", val targetDurationSeconds: Int? = null)
 
 @Serializable
 data class BackupDto(
-    /** Versión 6: unidad por ejercicio y RIR como único indicador. Se aceptan desde la versión 1. */
-    val version: Int = 6,
+    /** Versión 8: carpetas de rutinas, músculos secundarios, fallo y dropsets. Se aceptan desde la versión 1. */
+    val version: Int = 8,
     val exportedAt: Long,
     val records: List<RecordDto>,
     val photos: List<PhotoDto>,
@@ -95,6 +100,7 @@ data class BackupDto(
     val workoutSessions: List<WorkoutSessionDto> = emptyList(),
     val sessionExercises: List<WorkoutExerciseDto> = emptyList(),
     val workoutSets: List<WorkoutSetDto> = emptyList(),
+    val routineFolders: List<RoutineFolderDto> = emptyList(),
     val workoutRoutines: List<WorkoutRoutineDto> = emptyList(),
     val routineExercises: List<WorkoutRoutineExerciseDto> = emptyList(),
     val strengthRecords: List<StrengthRecordDto> = emptyList(),
@@ -136,7 +142,7 @@ class BackupManager(
                 PhotoDto(photo.recordId, photo.relativePath.substringAfterLast('/'), photo.createdAt, photo.photoType)
             },
             exercises = workoutRepository.allExercisesForBackup().map {
-                ExerciseDto(it.id, it.name, it.muscleGroup.name, it.notes, it.isArchived, it.createdAt, it.preferredUnit)
+                ExerciseDto(it.id, it.name, it.muscleGroup.name, it.notes, it.isArchived, it.createdAt, it.preferredUnit, it.secondaryMuscles)
             },
             workoutSessions = workoutRepository.allSessionsForBackup().map {
                 WorkoutSessionDto(it.id, it.startedAt, it.endedAt, it.status, it.unit, it.notes, it.pausedAt, it.totalPausedMillis, it.restEndAt, it.restRemainingMillis)
@@ -145,14 +151,18 @@ class BackupManager(
                 WorkoutExerciseDto(it.id, it.sessionId, it.exerciseId, it.orderIndex, it.notes, it.supersetGroupId, it.restSeconds, it.unit)
             },
             workoutSets = workoutRepository.allSetsForBackup().map {
-                WorkoutSetDto(it.id, it.workoutExerciseId, it.setNumber, it.weightKg, it.repetitions, it.rir, it.isCompleted, it.completedAt, it.setType)
+                WorkoutSetDto(it.id, it.workoutExerciseId, it.setNumber, it.weightKg, it.repetitions, it.rir, it.isCompleted, it.completedAt, it.setType, it.durationSeconds, it.trackingType, it.isFailure, it.dropsCsv)
+            },
+            routineFolders = workoutRoutineRepository.allFoldersForBackup().map {
+                RoutineFolderDto(it.id, it.name, it.createdAt, it.updatedAt)
             },
             workoutRoutines = workoutRoutineRepository.allRoutinesForBackup().map {
-                WorkoutRoutineDto(it.id, it.name, it.notes, it.createdAt, it.updatedAt)
+                WorkoutRoutineDto(it.id, it.name, it.notes, it.createdAt, it.updatedAt, it.folderId)
             },
             routineExercises = workoutRoutineRepository.allRoutineExercisesForBackup().map {
                 WorkoutRoutineExerciseDto(it.id, it.routineId, it.exerciseId, it.orderIndex, it.targetSets,
-                    it.targetReps, it.suggestedWeightKg, it.restSeconds, it.supersetGroupId, it.notes)
+                    it.targetReps, it.suggestedWeightKg, it.restSeconds, it.supersetGroupId, it.notes,
+                    it.targetType, it.targetDurationSeconds)
             },
             strengthRecords = strengthDao.allRecords().map { StrengthRecordDto(it.id, it.timestamp, it.squat1rmKg, it.bench1rmKg, it.deadlift1rmKg, it.note) },
         )
@@ -219,7 +229,7 @@ class BackupManager(
         }
         require(manifest.size() > 0) { "El archivo no contiene backup.json." }
         val dto = json.decodeFromString(BackupDto.serializer(), manifest.toByteArray().decodeToString())
-        require(dto.version in 1..6) { "Versión de respaldo no compatible: ${dto.version}." }
+        require(dto.version in 1..8) { "Versión de respaldo no compatible: ${dto.version}." }
         require(dto.records.size <= 2000) { "Demasiados registros." }
         require(dto.photos.size <= 2000) { "Demasiadas fotografías." }
         val ids = dto.records.map { it.id }
@@ -246,7 +256,7 @@ class BackupManager(
             require(sessionIds.all { it > 0 } && sessionIds.toSet().size == sessionIds.size) { "IDs de sesiones inválidos o duplicados." }
             require(sessionExerciseIds.all { it > 0 } && sessionExerciseIds.toSet().size == sessionExerciseIds.size) { "IDs de ejercicios de sesión inválidos o duplicados." }
             require(setIds.all { it > 0 } && setIds.toSet().size == setIds.size) { "IDs de series inválidos o duplicados." }
-            require(dto.exercises.all { it.name.isNotBlank() && it.name.length <= 80 && it.preferredUnit in setOf("KG", "LB") }) { "Nombres de ejercicios inválidos." }
+            require(dto.exercises.all { it.name.isNotBlank() && it.name.length <= 80 && it.preferredUnit in setOf("KG", "LB") && isValidMuscleCsv(it.secondaryMuscles) }) { "Nombres de ejercicios inválidos." }
             require(dto.workoutSessions.all {
                 it.startedAt > 0 && (it.endedAt == null || it.endedAt >= it.startedAt) &&
                     it.status in setOf("ACTIVE", "COMPLETED") && it.unit in setOf("KG", "LB") &&
@@ -262,6 +272,8 @@ class BackupManager(
                 it.workoutExerciseId in sessionExerciseIds && it.setNumber > 0 &&
                     (it.weightKg == null || (it.weightKg.isFinite() && it.weightKg >= 0.0)) &&
                     (it.repetitions == null || it.repetitions >= 0) &&
+                    (it.durationSeconds == null || it.durationSeconds in 0..86_400) &&
+                    it.trackingType in setOf("REPS", "TIME") && isValidDropsCsv(it.dropsCsv) &&
                     (it.rir == null || it.rir in 0.0..10.0) && it.setType in setOf("WARMUP", "EFFECTIVE")
             }) { "El respaldo contiene series inválidas." }
         }
@@ -335,6 +347,7 @@ class BackupManager(
                             } else {
                                 legacyExerciseUnits[it.id] ?: "KG"
                             },
+                            secondaryMuscles = MuscleGroup.toCsv(MuscleGroup.fromCsv(it.secondaryMuscles)),
                         )
                     },
                     sessions = dto.workoutSessions.map {
@@ -378,25 +391,35 @@ class BackupManager(
                             isCompleted = it.isCompleted,
                             completedAt = it.completedAt,
                             setType = it.setType,
+                            durationSeconds = it.durationSeconds,
+                            trackingType = it.trackingType,
+                            isFailure = it.isFailure,
+                            dropsCsv = it.dropsCsv,
                         )
                     },
                 )
                 if (dto.version >= 3) {
+                    val folderIds = dto.routineFolders.map { it.id }
                     val routineIds = dto.workoutRoutines.map { it.id }
                     val routineExerciseIds = dto.routineExercises.map { it.id }
+                    require(folderIds.all { it > 0 } && folderIds.toSet().size == folderIds.size) { "IDs de carpetas inválidos." }
+                    require(dto.routineFolders.all { it.name.isNotBlank() && it.name.length <= 60 }) { "Nombre de carpeta inválido." }
                     require(routineIds.all { it > 0 } && routineIds.toSet().size == routineIds.size) { "IDs de rutinas inválidos." }
                     require(routineExerciseIds.all { it > 0 } && routineExerciseIds.toSet().size == routineExerciseIds.size) { "IDs de ejercicios de rutina inválidos." }
-                    require(dto.workoutRoutines.all { it.name.isNotBlank() && it.name.length <= 80 }) { "Nombre de rutina inválido." }
+                    require(dto.workoutRoutines.all { it.name.isNotBlank() && it.name.length <= 80 && (it.folderId == null || it.folderId in folderIds) }) { "Nombre de rutina inválido." }
                     require(dto.routineExercises.all {
                         it.routineId in routineIds && it.exerciseId in dto.exercises.map { ex -> ex.id } &&
-                            it.orderIndex >= 0 && it.targetSets in 1..20 && it.targetReps.isNotBlank() &&
+                            it.orderIndex >= 0 && it.targetSets in 1..20 &&
+                            it.targetType in setOf("REPS", "TIME") &&
+                            (if (it.targetType == "TIME") (it.targetDurationSeconds ?: 0) in 1..86_400 else it.targetReps.isNotBlank()) &&
                             it.restSeconds in 0..3600 && (it.suggestedWeightKg == null || (it.suggestedWeightKg.isFinite() && it.suggestedWeightKg >= 0.0))
                     }) { "El respaldo contiene ejercicios de rutina inválidos." }
                     workoutRoutineRepository.restore(
-                        dto.workoutRoutines.map { WorkoutRoutineEntity(it.id, it.name, it.notes, it.createdAt, it.updatedAt) },
-                        dto.routineExercises.map { WorkoutRoutineExerciseEntity(it.id, it.routineId, it.exerciseId,
+                        folders = dto.routineFolders.map { RoutineFolderEntity(it.id, it.name, it.createdAt, it.updatedAt) },
+                        routines = dto.workoutRoutines.map { WorkoutRoutineEntity(it.id, it.name, it.notes, it.createdAt, it.updatedAt, it.folderId) },
+                        exercises = dto.routineExercises.map { WorkoutRoutineExerciseEntity(it.id, it.routineId, it.exerciseId,
                             it.orderIndex, it.targetSets, it.targetReps, it.suggestedWeightKg, it.restSeconds,
-                            it.supersetGroupId, it.notes) },
+                            it.supersetGroupId, it.notes, it.targetType, it.targetDurationSeconds) },
                     )
                 }
             }
@@ -404,7 +427,7 @@ class BackupManager(
                 workoutRepository.restoreWorkoutData(emptyList(), emptyList(), emptyList(), emptyList())
             }
             if (dto.version < 3) {
-                workoutRoutineRepository.restore(emptyList(), emptyList())
+                workoutRoutineRepository.restore(emptyList(), emptyList(), emptyList())
             }
             val activeSession = workoutRepository.activeSession()
             if (activeSession?.restEndAt != null && activeSession.pausedAt == null) {
@@ -465,9 +488,25 @@ class BackupManager(
         }
     }
 
+    /** Valida que todos los identificadores de la lista de músculos existan en el catálogo. */
+    private fun isValidMuscleCsv(csv: String): Boolean =
+        csv.isBlank() || csv.split(',').filter { it.isNotBlank() }.all { MuscleGroup.fromStorage(it) != null }
+
+    /** Valida el CSV de drops: pesoKg:repeticiones separados por punto y coma. */
+    private fun isValidDropsCsv(csv: String): Boolean {
+        if (csv.isBlank()) return true
+        if (csv.length > 600) return false
+        return csv.split(';').all { segment ->
+            val parts = segment.trim().split(':')
+            if (parts.size != 2) return@all false
+            val weight = parts[0].trim().toDoubleOrNull()
+            val reps = parts[1].trim().toIntOrNull()
+            weight != null && weight.isFinite() && weight >= 0.0 && reps != null && reps in 1..10_000
+        }
+    }
+
     /** Respaldos previos a la separación: los 1RM vivían en el registro corporal. */
-    private fun legacyStrengthFromRecords(records: List<RecordDto>): List<StrengthRecordEntity> =
-        records.filter { it.squat1rmKg != null || it.bench1rmKg != null || it.deadlift1rmKg != null }
+    private fun legacyStrengthFromRecords(records: List<RecordDto>): List<StrengthRecordEntity> =        records.filter { it.squat1rmKg != null || it.bench1rmKg != null || it.deadlift1rmKg != null }
             .map {
                 StrengthRecordEntity(
                     timestamp = it.timestamp,

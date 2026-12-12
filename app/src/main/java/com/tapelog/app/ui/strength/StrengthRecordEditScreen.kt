@@ -34,10 +34,12 @@ import com.tapelog.app.core.TapeText
 import com.tapelog.app.core.TapeTextMuted
 import com.tapelog.app.core.tabularBody
 import com.tapelog.app.data.local.StrengthRecordEntity
+import com.tapelog.app.ui.common.FormLegend
 import com.tapelog.app.ui.common.NumField
 import com.tapelog.app.ui.common.PrimaryButton
 import com.tapelog.app.ui.common.ScreenScaffold
 import com.tapelog.app.ui.common.SectionCard
+import com.tapelog.app.ui.common.StickyActionBar
 import com.tapelog.app.ui.common.parseDouble
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -73,9 +75,47 @@ fun StrengthRecordEditScreen(
         }
     }
 
+    fun submit() {
+        localError = ""
+        val texts = listOf(squat, bench, deadlift)
+        if (texts.any { it.isNotBlank() && it.parseDouble() == null }) {
+            localError = "Corrige los campos numéricos antes de guardar."
+            return
+        }
+        val values = texts.map { it.parseDouble() }
+        if (values.all { it == null }) {
+            localError = "Registra al menos un básico."
+            return
+        }
+        if (values.filterNotNull().any { !it.isFinite() || it <= 0.0 || it > 1000.0 }) {
+            localError = "Los pesos deben estar entre 0 y 1000 kg."
+            return
+        }
+        if (note.length > 500) {
+            localError = "La nota no puede superar 500 caracteres."
+            return
+        }
+        vm.save(
+            StrengthRecordEntity(
+                id = recordId,
+                timestamp = timestamp,
+                squat1rmKg = squat.parseDouble(),
+                bench1rmKg = bench.parseDouble(),
+                deadlift1rmKg = deadlift.parseDouble(),
+                note = note.trim(),
+            ),
+            onSuccess = onSaved,
+        )
+    }
+
     ScreenScaffold(
         title = if (recordId > 0L) "Editar fuerza" else "Nuevo registro de fuerza",
         onBack = onBack,
+        bottomBar = {
+            StickyActionBar {
+                PrimaryButton(text = "Guardar registro", onClick = ::submit)
+            }
+        },
     ) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding).padding(14.dp),
@@ -98,6 +138,8 @@ fun StrengthRecordEditScreen(
                         color = TapeTextMuted,
                         style = tabularBody,
                     )
+                    Spacer(Modifier.height(4.dp))
+                    FormLegend(text = "Obligatorio: al menos un básico (*).")
                     Spacer(Modifier.height(10.dp))
                     NumField("Press banca", bench, { bench = it }, unit = "kg", modifier = Modifier.fillMaxWidth())
                     Spacer(Modifier.height(8.dp))
@@ -110,43 +152,7 @@ fun StrengthRecordEditScreen(
                 val message = localError.ifBlank { state.error ?: "" }
                 if (message.isNotBlank()) {
                     Text(message, color = TapeRed, style = tabularBody)
-                    Spacer(Modifier.height(8.dp))
                 }
-                PrimaryButton(
-                    text = "Guardar registro",
-                    onClick = {
-                        localError = ""
-                        val texts = listOf(squat, bench, deadlift)
-                        if (texts.any { it.isNotBlank() && it.parseDouble() == null }) {
-                            localError = "Corrige los campos numéricos antes de guardar."
-                            return@PrimaryButton
-                        }
-                        val values = texts.map { it.parseDouble() }
-                        if (values.all { it == null }) {
-                            localError = "Registra al menos un básico."
-                            return@PrimaryButton
-                        }
-                        if (values.filterNotNull().any { !it.isFinite() || it <= 0.0 || it > 1000.0 }) {
-                            localError = "Los pesos deben estar entre 0 y 1000 kg."
-                            return@PrimaryButton
-                        }
-                        if (note.length > 500) {
-                            localError = "La nota no puede superar 500 caracteres."
-                            return@PrimaryButton
-                        }
-                        vm.save(
-                            StrengthRecordEntity(
-                                id = recordId,
-                                timestamp = timestamp,
-                                squat1rmKg = squat.parseDouble(),
-                                bench1rmKg = bench.parseDouble(),
-                                deadlift1rmKg = deadlift.parseDouble(),
-                                note = note.trim(),
-                            ),
-                            onSuccess = onSaved,
-                        )
-                    },
-                )
             }
             item { Spacer(Modifier.height(16.dp)) }
         }

@@ -25,7 +25,8 @@ class TabNavigationTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         controller = NavHostController(context)
         controller.navigatorProvider.addNavigator(ComposeNavigator())
-        val graph: androidx.navigation.NavGraph = controller.createGraph(startDestination = Routes.DASHBOARD) {
+        val graph: androidx.navigation.NavGraph = controller.createGraph(startDestination = Routes.HOME) {
+            composable(Routes.HOME) {}
             composable(Routes.DASHBOARD) {}
             composable(Routes.HISTORY) {}
             composable(Routes.WORKOUTS) {}
@@ -38,34 +39,34 @@ class TabNavigationTest {
     }
 
     @Test
-    fun inicioFromStrengthReturnsToDashboardWithoutDuplicates() {
+    fun inicioFromStrengthReturnsToHomeWithoutDuplicates() {
         controller.navigate(Routes.STRENGTH)
-        tab(Routes.DASHBOARD)
-        assertEquals(Routes.DASHBOARD, controller.currentDestination?.route)
+        tab(Routes.HOME)
+        assertEquals(Routes.HOME, controller.currentDestination?.route)
         assertEquals(1, screenCount())
     }
 
     @Test
-    fun inicioFromToolsReturnsToDashboard() {
+    fun inicioFromToolsReturnsToHome() {
         tab(Routes.CALC_MENU)
-        tab(Routes.DASHBOARD)
-        assertEquals(Routes.DASHBOARD, controller.currentDestination?.route)
+        tab(Routes.HOME)
+        assertEquals(Routes.HOME, controller.currentDestination?.route)
         assertEquals(1, screenCount())
     }
 
     @Test
-    fun inicioFromSettingsReturnsToDashboard() {
+    fun inicioFromSettingsReturnsToHome() {
         tab(Routes.SETTINGS)
-        tab(Routes.DASHBOARD)
-        assertEquals(Routes.DASHBOARD, controller.currentDestination?.route)
+        tab(Routes.HOME)
+        assertEquals(Routes.HOME, controller.currentDestination?.route)
         assertEquals(1, screenCount())
     }
 
     @Test
-    fun inicioFromBodyReturnsToDashboard() {
+    fun inicioFromBodyReturnsToHome() {
         tab(Routes.HISTORY)
-        tab(Routes.DASHBOARD)
-        assertEquals(Routes.DASHBOARD, controller.currentDestination?.route)
+        tab(Routes.HOME)
+        assertEquals(Routes.HOME, controller.currentDestination?.route)
         assertEquals(1, screenCount())
     }
 
@@ -74,9 +75,9 @@ class TabNavigationTest {
         tab(Routes.HISTORY)
         tab(Routes.HISTORY)
         assertEquals(2, screenCount())
-        tab(Routes.DASHBOARD)
-        tab(Routes.DASHBOARD)
-        assertEquals(Routes.DASHBOARD, controller.currentDestination?.route)
+        tab(Routes.HOME)
+        tab(Routes.HOME)
+        assertEquals(Routes.HOME, controller.currentDestination?.route)
         assertEquals(1, screenCount())
     }
 

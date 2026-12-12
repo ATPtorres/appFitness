@@ -175,6 +175,52 @@ class WorkoutOverhaulRepositoryTest {
     }
 
     @Test
+    fun timedSetCompletesWithoutRepsAndDoesNotAddVolume() = withRepository { repository, database ->
+        val dao = database.workoutDao()
+        val exerciseId = dao.insertExercise(ExerciseEntity(name = "Plancha"))
+        val sessionId = repository.startSession("KG")
+        val itemId = repository.addExercise(sessionId, exerciseId)
+        val set = dao.setsForExercise(itemId).single()
+
+        repository.saveSet(
+            set.copy(durationSeconds = 45, trackingType = WorkoutSetEntity.TYPE_TIME),
+            displayWeight = null,
+            unit = "KG",
+        )
+        repository.completeSet(set.id)
+
+        val completed = dao.getSet(set.id)!!
+        assertEquals(WorkoutSetEntity.TYPE_TIME, completed.trackingType)
+        assertEquals(45, completed.durationSeconds)
+        assertNull(completed.repetitions)
+        assertEquals(0.0, completed.volumeKg, 0.0001)
+        assertEquals(45, repository.summaryForSession(sessionId).totalTimedSeconds)
+        assertEquals(0.0, repository.summaryForSession(sessionId).volumeKg, 0.0001)
+    }
+
+    @Test
+    fun addingSetCopiesTrackingModeAndDurationFromTimedSet() = withRepository { repository, database ->
+        val dao = database.workoutDao()
+        val exerciseId = dao.insertExercise(ExerciseEntity(name = "Isométrico"))
+        val sessionId = repository.startSession("KG")
+        val itemId = repository.addExercise(sessionId, exerciseId)
+        val first = dao.setsForExercise(itemId).single()
+        repository.saveSet(
+            first.copy(durationSeconds = 30, trackingType = WorkoutSetEntity.TYPE_TIME),
+            displayWeight = 12.5,
+            unit = "KG",
+        )
+        repository.completeSet(first.id)
+
+        val next = dao.getSet(repository.addSet(itemId))!!
+
+        assertEquals(WorkoutSetEntity.TYPE_TIME, next.trackingType)
+        assertEquals(30, next.durationSeconds)
+        assertEquals(12.5, next.weightKg!!, 0.0001)
+        assertFalse(next.isCompleted)
+    }
+
+    @Test
     fun savingWeightInPoundsStoresKilograms() = withRepository { repository, database ->
         val dao = database.workoutDao()
         val exerciseId = dao.insertExercise(ExerciseEntity(name = "Curl"))

@@ -1,10 +1,35 @@
-# Changelog
+﻿# Changelog
 
 Todas las versiones notables de TapeLog. Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
-## [Sin publicar]
+## [1.4.0] - 2026-12-12
 
 ### Añadido
+- **Series al fallo y dropsets**: cada serie efectiva puede marcarse como "al fallo" y registrar bajadas de peso/repeticiones dentro de la misma serie. Las bajadas se muestran diferenciadas en el registro (D + detalle), suman volumen y no crean series extra.
+- **Músculos secundarios por ejercicio**: al crear/editar un ejercicio se pueden seleccionar músculos secundarios. El volumen semanal los cuenta como 0.5 series por defecto y el primario como 1.0 (ponderación configurable).
+- **Duración estimada de rutina**: al crear/editar rutinas se muestra la duración total estimada (descansos configurados + 1 minuto base por serie de repeticiones, o duración objetivo en series por tiempo).
+- **Desglose de volumen muscular de rutina**: botón "Volumen muscular" en la creación/edición de rutinas y en el detalle de rutina, con contribución primaria y secundaria ponderada.
+- **Carpetas ilimitadas de rutinas**: crear, renombrar, eliminar y mover rutinas a carpetas (Torso/Pierna, Full Body, Push/Pull/Legs o personalizadas). Inicio agrupa las rutinas por carpeta; "Sin carpeta" para rutinas sueltas.
+
+### Cambiado
+- **Room 9 -> 10**: workout_exercises.secondaryMuscles, workout_sets.isFailure/dropsCsv, tabla outine_folders y workout_routines.folderId.
+- **Backup JSON v8**: incluye músculos secundarios, fallo/drops, carpetas y asignación de carpeta; acepta versiones 1-8.
+- La analítica muestra series ponderadas (principal 1.0 / secundario 0.5) y el volumen incluye drops.
+- Pruebas nuevas: migración 9->10, ponderación de músculos secundarios, volumen con drops/fallo, duración estimada y parseo de drops.
+## [1.3.0] – 2026-12-12
+
+### Añadido
+- **Inicio en cuadrícula de 2 columnas** con bloques cuadrados: cada módulo abre una vista
+  independiente y las rutinas guardadas aparecen como bloques ilimitados.
+- **Detalle de rutina** accesible al tocar su bloque, con ejercicios, objetivos y acción
+  **Iniciar rutina**; la tarjeta de entrenamiento activo permite continuar desde Inicio.
+- **Series por repeticiones o por tiempo** con selector en cada serie: las series por tiempo
+  guardan la duración en segundos y no suman volumen; los resúmenes muestran el tiempo total.
+- **Objetivos de rutina por reps o duración** al añadir ejercicios a una plantilla.
+- **Selector visual de discos** con botón `+` en la calculadora y en cada serie: peso total y
+  unidad kg/lb, con cada disco por lado representado como icono de gimnasio.
+- **Formularios ergonómicos para una mano**: campos obligatorios con `*`, leyenda de
+  obligatoriedad y barra inferior fija con la acción principal en fuerza, body record y rutinas.
 - **Rediseño completo de Entrenos** orientado a móvil y uso con una mano: tarjetas plegables,
   filas de serie compactas `S · Anterior · Peso · Reps · RIR · ✓`, entradas numéricas grandes,
   guardado automático y acciones principales a 1–2 toques.
@@ -25,13 +50,17 @@ Todas las versiones notables de TapeLog. Formato basado en [Keep a Changelog](ht
 - **Room 7 → 8**: se elimina `workout_sets.rpe`; se añaden `workout_exercises.preferredUnit` y
   `session_exercises.unit`. La unidad de cada ejercicio se hereda de su sesión más reciente y se
   preservan series, repeticiones, RIR, pesos e historial.
-- **Backup JSON v6**: guarda la unidad por ejercicio y acepta versiones 1–6; las versiones
-  antiguas asumen kg.
+- **Room 8 → 9**: `workout_sets.trackingType` (`REPS`/`TIME`) y `durationSeconds`;
+  `workout_routine_exercises.targetType` y `targetDurationSeconds`. Las series existentes
+  conservan sus datos y quedan en modo repeticiones.
+- **Backup JSON v7**: guarda la unidad por ejercicio y el modo/duración de series y rutinas;
+  acepta versiones 1–7. Las versiones antiguas asumen kg y modo repeticiones.
 - El RIR es el único indicador de esfuerzo en la interfaz, estadísticas, resúmenes y respaldos.
 - La analítica muestra el RIR medio de las series efectivas.
 - Pruebas nuevas: borrado de ejercicio y serie, reemplazo, reordenación, unidades por ejercicio,
   descarte de sesión, precarga de series, conversión kg/lb, persistencia de la sesión activa,
-  temporizador con presets 30/60/90/120/180 s y migración 7 → 8.
+  temporizador con presets 30/60/90/120/180 s, series por tiempo, rutinas con objetivo temporal
+  y migraciones 7 → 8 y 8 → 9.
 
 ## [1.2.0] – 2026-12-02
 
@@ -106,3 +135,4 @@ Todas las versiones notables de TapeLog. Formato basado en [Keep a Changelog](ht
 ## [1.0.0] — Versión inicial
 - Body Records, cálculo de PGC (Marina/manual), FFMI, medidas, fotos, calculadoras,
   historial, comparativa, respaldo ZIP/CSV y almacenamiento 100% local.
+

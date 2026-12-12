@@ -21,6 +21,7 @@ fun ScreenScaffold(
     title: String,
     onBack: (() -> Unit)? = null,
     actions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {},
+    bottomBar: @Composable () -> Unit = {},
     content: @Composable (androidx.compose.foundation.layout.PaddingValues) -> Unit,
 ) {
     Scaffold(
@@ -39,6 +40,7 @@ fun ScreenScaffold(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = TapeSurface),
             )
         },
+        bottomBar = bottomBar,
         content = content,
         modifier = Modifier,
     )

@@ -6,6 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -18,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.AlertDialog
@@ -50,6 +53,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import com.tapelog.app.core.Format
 import com.tapelog.app.core.TapeGreen
 import com.tapelog.app.core.TapeOutline
 import com.tapelog.app.core.TapeRed
@@ -58,6 +62,8 @@ import com.tapelog.app.core.TapeSurfaceVariant
 import com.tapelog.app.core.TapeText
 import com.tapelog.app.core.TapeTextMuted
 import com.tapelog.app.data.local.ExerciseEntity
+import com.tapelog.app.data.local.WorkoutSetEntity
+import com.tapelog.app.domain.MuscleVolumeEntry
 import com.tapelog.app.domain.model.MuscleGroup
 import com.tapelog.app.domain.model.WeightUnit
 import java.util.Locale
@@ -75,10 +81,21 @@ internal fun formatWeight(weightKg: Double?, unit: WeightUnit): String {
     return formatNumber(value)
 }
 
-internal fun formatPreviousSet(weightKg: Double?, reps: Int?, unit: WeightUnit): String {
-    if (weightKg == null && reps == null) return "—"
-    val weight = weightKg?.let { formatWeight(it, unit) } ?: "PC"
-    return "$weight×${reps ?: "—"}"
+internal fun formatPreviousSet(previous: com.tapelog.app.data.local.WorkoutSetEntity?, unit: WeightUnit): String {
+    if (previous == null) return "—"
+    if (previous.trackingType == com.tapelog.app.data.local.WorkoutSetEntity.TYPE_TIME) {
+        val seconds = previous.durationSeconds ?: return "—"
+        return if (previous.weightKg != null) "${formatWeight(previous.weightKg, unit)}·${seconds}s" else "${seconds}s"
+    }
+    val reps = previous.repetitions ?: return "—"
+    val weight = previous.weightKg?.let { formatWeight(it, unit) } ?: "PC"
+    return "$weight×$reps"
+}
+
+/** Duración compacta de una serie por tiempo: 45 s o 1:05. */
+internal fun formatSetDuration(seconds: Int?): String {
+    if (seconds == null) return "—"
+    return if (seconds >= 60) "%d:%02d".format(Locale.US, seconds / 60, seconds % 60) else "${seconds}s"
 }
 
 /** Confirmación destructiva reutilizable en el módulo de entrenamientos. */
@@ -255,25 +272,29 @@ internal fun ExercisePickerDialog(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-internal fun CreateExerciseDialog(
+internal fun ExerciseEditorDialog(
+    existing: ExerciseEntity? = null,
     onDismiss: () -> Unit,
-    onCreate: (String, MuscleGroup, WeightUnit) -> Unit,
+    onSave: (String, MuscleGroup, List<MuscleGroup>, WeightUnit) -> Unit,
 ) {
-    var name by remember { mutableStateOf("") }
-    var muscle by remember { mutableStateOf<MuscleGroup?>(null) }
+    var name by remember(existing?.id) { mutableStateOf(existing?.name.orEmpty()) }
+    var muscle by remember(existing?.id) { mutableStateOf(existing?.muscleGroup) }
+    var secondary by remember(existing?.id) {
+        mutableStateOf(existing?.secondaryMuscleGroups?.toSet().orEmpty())
+    }
     var muscleMenu by remember { mutableStateOf(false) }
-    var unit by remember { mutableStateOf(WeightUnit.KG) }
+    var unit by remember(existing?.id) { mutableStateOf(existing?.unit ?: WeightUnit.KG) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Nuevo ejercicio") },
+        title = { Text(if (existing == null) "Nuevo ejercicio" else "Editar ejercicio") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text("Nombre del ejercicio") },
+                    label = { Text("Nombre del ejercicio *") },
                     singleLine = true,
                 )
                 ExposedDropdownMenuBox(expanded = muscleMenu, onExpandedChange = { muscleMenu = it }) {
@@ -281,7 +302,7 @@ internal fun CreateExerciseDialog(
                         value = muscle?.displayName.orEmpty(),
                         onValueChange = {},
                         readOnly = true,
-                        label = { Text("Músculo principal") },
+                        label = { Text("Músculo principal *") },
                         placeholder = { Text("Selecciona un grupo") },
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = muscleMenu) },
                         modifier = Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryNotEditable),
@@ -291,7 +312,25 @@ internal fun CreateExerciseDialog(
                         MuscleGroup.entries.forEach { group ->
                             DropdownMenuItem(
                                 text = { Text(group.displayName) },
-                                onClick = { muscle = group; muscleMenu = false },
+                                onClick = {
+                                    muscle = group
+                                    secondary = secondary - group
+                                    muscleMenu = false
+                                },
+                            )
+                        }
+                    }
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Músculos secundarios (opcional, 0.5 series cada uno)", color = TapeTextMuted, fontSize = 12.sp)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        MuscleGroup.entries.filter { it != muscle }.forEach { group ->
+                            FilterChip(
+                                selected = group in secondary,
+                                onClick = {
+                                    secondary = if (group in secondary) secondary - group else secondary + group
+                                },
+                                label = { Text(group.displayName, fontSize = 11.sp) },
                             )
                         }
                     }
@@ -312,10 +351,149 @@ internal fun CreateExerciseDialog(
         },
         confirmButton = {
             TextButton(
-                onClick = { muscle?.let { onCreate(name, it, unit) } },
+                onClick = { muscle?.let { onSave(name, it, secondary.toList(), unit) } },
                 enabled = name.isNotBlank() && muscle != null,
-            ) { Text("Crear") }
+            ) { Text(if (existing == null) "Crear" else "Guardar") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
+    )
+}
+
+/**
+ * Editor rápido de dropsets: muestra la serie base, las bajadas ya registradas
+ * y permite añadir o eliminar segmentos sin salir del entrenamiento.
+ */
+@Composable
+internal fun DropSetDialog(
+    set: WorkoutSetEntity,
+    unit: WeightUnit,
+    onAdd: (Double, Int) -> Unit,
+    onRemove: (Int) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var weight by remember(set.id) { mutableStateOf("") }
+    var reps by remember(set.id) { mutableStateOf("") }
+    val parsedWeight = weight.replace(',', '.').toDoubleOrNull()
+    val parsedReps = reps.toIntOrNull()
+    val canAdd = parsedWeight != null && parsedWeight >= 0.0 && parsedReps != null && parsedReps > 0 && set.drops.size < 10
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Dropset de la serie ${set.setNumber}") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "Serie base: ${formatWeight(set.weightKg, unit)} ${unit.label} × ${set.repetitions ?: 0}",
+                    color = TapeText,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    "Registra cada bajada de peso y repeticiones. El volumen del drop se suma al total.",
+                    color = TapeTextMuted,
+                    fontSize = 12.sp,
+                )
+                if (set.drops.isEmpty()) {
+                    Text("Todavía no hay bajadas.", color = TapeTextMuted, fontSize = 12.sp)
+                } else {
+                    set.drops.forEachIndexed { index, drop ->
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                "Drop ${index + 1}: ${formatWeight(drop.weightKg, unit)} ${unit.label} × ${drop.repetitions}",
+                                color = TapeText,
+                                fontSize = 13.sp,
+                            )
+                            TextButton(onClick = { onRemove(index) }) {
+                                Icon(Icons.Default.Delete, contentDescription = "Eliminar drop", tint = TapeRed)
+                            }
+                        }
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = weight,
+                        onValueChange = { raw ->
+                            if (raw.all { it.isDigit() || it == '.' || it == ',' }) {
+                                weight = raw.replace(',', '.')
+                            }
+                        },
+                        label = { Text("Peso (${unit.label})") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                    OutlinedTextField(
+                        value = reps,
+                        onValueChange = { reps = it.filter { ch -> ch.isDigit() }.take(4) },
+                        label = { Text("Reps") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.weight(0.7f),
+                    )
+                }
+                OutlinedButton(
+                    onClick = {
+                        if (canAdd) {
+                            onAdd(parsedWeight!!, parsedReps!!)
+                            weight = ""
+                            reps = ""
+                        }
+                    },
+                    enabled = canAdd,
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Añadir drop") }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Listo") } },
+    )
+}
+
+/** Desglose ponderado del volumen de series por músculo en una rutina. */
+@Composable
+internal fun MuscleVolumeDialog(
+    title: String,
+    entries: List<MuscleVolumeEntry>,
+    primaryWeight: Double,
+    secondaryWeight: Double,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    "Series ponderadas: principal ×${Format.num(primaryWeight, 2)} · secundario ×${Format.num(secondaryWeight, 2)}.",
+                    color = TapeTextMuted,
+                    fontSize = 12.sp,
+                )
+                if (entries.isEmpty()) {
+                    Text("Añade ejercicios con músculos para ver el desglose.", color = TapeTextMuted)
+                } else {
+                    val maxSets = maxOf(1.0, entries.maxOf { it.weightedSets })
+                    entries.forEach { entry ->
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(entry.muscle.displayName, color = TapeText, fontSize = 13.sp)
+                                Text("${Format.num(entry.weightedSets, 1)} series", color = TapeText, fontSize = 13.sp)
+                            }
+                            Box(
+                                Modifier.fillMaxWidth().height(8.dp)
+                                    .background(TapeSurfaceVariant, RoundedCornerShape(8.dp))
+                            ) {
+                                Box(
+                                    Modifier.fillMaxWidth((entry.weightedSets / maxSets).toFloat().coerceIn(0f, 1f))
+                                        .height(8.dp)
+                                        .background(Color(entry.muscle.color), RoundedCornerShape(8.dp))
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Cerrar") } },
     )
 }

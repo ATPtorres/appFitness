@@ -49,6 +49,17 @@ enum class MuscleGroup(val displayName: String, val color: Long) {
         /** Como [fromStorage], pero cae en [DEFAULT] para no perder ejercicios antiguos. */
         fun fromLegacy(value: String?): MuscleGroup = fromStorage(value) ?: DEFAULT
 
+        /** Lee una lista de identificadores separados por comas. Ignora duplicados y valores inválidos. */
+        fun fromCsv(value: String?): List<MuscleGroup> =
+            value?.split(',')
+                ?.mapNotNull { fromStorage(it) }
+                ?.distinct()
+                .orEmpty()
+
+        /** Serializa una colección de músculos usando el identificador estable. */
+        fun toCsv(groups: Collection<MuscleGroup>): String =
+            groups.distinct().joinToString(",") { it.name }
+
         private fun normalize(value: String): String =
             Normalizer.normalize(value.trim(), Normalizer.Form.NFD)
                 .replace(Regex("\\p{M}+"), "")

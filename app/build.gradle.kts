@@ -1,4 +1,4 @@
-plugins {
+﻿plugins {
     alias(libs.plugins.agp)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
@@ -14,8 +14,8 @@ android {
         applicationId = "com.tapelog.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "1.2.0"
+        versionCode = 5
+        versionName = "1.4.0"
     }
 
     buildTypes {
@@ -24,7 +24,7 @@ android {
             isMinifyEnabled = false
         }
         release {
-            // Sin ofuscación en esta app personal; habilita R8 si deseas reducir el APK.
+            // Sin ofuscaciÃ³n en esta app personal; habilita R8 si deseas reducir el APK.
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             // Para generar release firmado, crea un keystore y descomenta/ajusta signingConfig.

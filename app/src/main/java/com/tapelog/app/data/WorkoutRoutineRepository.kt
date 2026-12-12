@@ -1,6 +1,7 @@
 package com.tapelog.app.data
 
 import androidx.room.withTransaction
+import com.tapelog.app.data.local.RoutineFolderEntity
 import com.tapelog.app.data.local.WorkoutDao
 import com.tapelog.app.data.local.WorkoutExerciseEntity
 import com.tapelog.app.data.local.WorkoutRoutineDao
@@ -19,11 +20,16 @@ class WorkoutRoutineRepository(
     val routines: Flow<List<com.tapelog.app.data.local.WorkoutRoutineWithExercises>> =
         routineDao.observeRoutines()
 
-    suspend fun createRoutine(name: String, notes: String = ""): Long {
+    val folders: Flow<List<RoutineFolderEntity>> = routineDao.observeFolders()
+
+    suspend fun createRoutine(name: String, notes: String = "", folderId: Long? = null): Long {
         val clean = name.trim()
         require(clean.isNotEmpty()) { "Escribe un nombre para la rutina." }
         require(clean.length <= 80) { "El nombre no puede superar 80 caracteres." }
-        return routineDao.insertRoutine(WorkoutRoutineEntity(name = clean, notes = notes.trim().take(1000)))
+        require(folderId == null || routineDao.getFolder(folderId) != null) { "La carpeta ya no existe." }
+        return routineDao.insertRoutine(
+            WorkoutRoutineEntity(name = clean, notes = notes.trim().take(1000), folderId = folderId)
+        )
     }
 
     suspend fun renameRoutine(id: Long, name: String, notes: String) {
@@ -36,7 +42,11 @@ class WorkoutRoutineRepository(
     suspend fun duplicateRoutine(id: Long): Long = database.withTransaction {
         val source = routineDao.getRoutine(id) ?: error("No se encontró la rutina.")
         val copyId = routineDao.insertRoutine(
-            WorkoutRoutineEntity(name = (source.name + " (copia)").take(80), notes = source.notes)
+            WorkoutRoutineEntity(
+                name = (source.name + " (copia)").take(80),
+                notes = source.notes,
+                folderId = source.folderId,
+            )
         )
         routineDao.exercisesForRoutine(id).forEach { item ->
             routineDao.insertRoutineExercise(item.copy(id = 0, routineId = copyId))
@@ -46,6 +56,43 @@ class WorkoutRoutineRepository(
 
     suspend fun deleteRoutine(id: Long) = routineDao.deleteRoutine(id)
 
+    // Carpetas
+    suspend fun createFolder(name: String): Long {
+        val clean = name.trim()
+        require(clean.isNotEmpty()) { "Escribe un nombre para la carpeta." }
+        require(clean.length <= 60) { "El nombre de la carpeta no puede superar 60 caracteres." }
+        require(routineDao.allFolders().none { it.name.equals(clean, ignoreCase = true) }) {
+            "Ya existe una carpeta con ese nombre."
+        }
+        return routineDao.insertFolder(RoutineFolderEntity(name = clean))
+    }
+
+    suspend fun renameFolder(id: Long, name: String) {
+        val folder = routineDao.getFolder(id) ?: error("No se encontró la carpeta.")
+        val clean = name.trim()
+        require(clean.isNotEmpty()) { "Escribe un nombre para la carpeta." }
+        require(clean.length <= 60) { "El nombre de la carpeta no puede superar 60 caracteres." }
+        require(routineDao.allFolders().none { it.id != id && it.name.equals(clean, ignoreCase = true) }) {
+            "Ya existe una carpeta con ese nombre."
+        }
+        routineDao.updateFolder(folder.copy(name = clean, updatedAt = System.currentTimeMillis()))
+    }
+
+    /**
+     * Elimina la carpeta sin borrar rutinas: las rutinas vuelven a «Sin carpeta».
+     */
+    suspend fun deleteFolder(id: Long) = database.withTransaction {
+        routineDao.getFolder(id) ?: error("No se encontró la carpeta.")
+        routineDao.detachRoutinesFromFolder(id)
+        routineDao.deleteFolder(id)
+    }
+
+    suspend fun setRoutineFolder(routineId: Long, folderId: Long?) = database.withTransaction {
+        val routine = routineDao.getRoutine(routineId) ?: error("No se encontró la rutina.")
+        require(folderId == null || routineDao.getFolder(folderId) != null) { "La carpeta ya no existe." }
+        routineDao.updateRoutine(routine.copy(folderId = folderId, updatedAt = System.currentTimeMillis()))
+    }
+
     suspend fun addExercise(
         routineId: Long,
         exerciseId: Long,
@@ -53,19 +100,34 @@ class WorkoutRoutineRepository(
         reps: String = "8-12",
         weightKg: Double? = null,
         restSeconds: Int = 90,
+        targetType: String = WorkoutSetEntity.TYPE_REPS,
+        targetDurationSeconds: Int? = null,
     ) {
         require(routineDao.getRoutine(routineId) != null) { "No se encontró la rutina." }
         require(workoutDao.getExercise(exerciseId)?.isArchived == false) { "Selecciona un ejercicio activo." }
         require(sets in 1..20) { "Las series deben estar entre 1 y 20." }
-        require(reps.isNotBlank() && reps.length <= 20) { "Indica un objetivo de repeticiones válido." }
+        require(targetType == WorkoutSetEntity.TYPE_REPS || targetType == WorkoutSetEntity.TYPE_TIME) {
+            "El modo de la rutina no es válido."
+        }
+        if (targetType == WorkoutSetEntity.TYPE_TIME) {
+            require(targetDurationSeconds != null && targetDurationSeconds in 1..86_400) {
+                "Indica una duración objetivo entre 1 y 86400 segundos."
+            }
+        } else {
+            require(reps.isNotBlank() && reps.length <= 20) { "Indica un objetivo de repeticiones válido." }
+        }
         require(weightKg == null || (weightKg.isFinite() && weightKg >= 0.0)) { "Peso sugerido inválido." }
         require(restSeconds in 0..3600) { "El descanso debe estar entre 0 y 3600 segundos." }
         val order = routineDao.exercisesForRoutine(routineId).size
         routineDao.insertRoutineExercise(
             WorkoutRoutineExerciseEntity(
                 routineId = routineId, exerciseId = exerciseId, orderIndex = order,
-                targetSets = sets, targetReps = reps.trim(), suggestedWeightKg = weightKg,
+                targetSets = sets,
+                targetReps = if (targetType == WorkoutSetEntity.TYPE_TIME) "" else reps.trim(),
+                suggestedWeightKg = weightKg,
                 restSeconds = restSeconds,
+                targetType = targetType,
+                targetDurationSeconds = targetDurationSeconds.takeIf { targetType == WorkoutSetEntity.TYPE_TIME },
             )
         )
         touch(routineId)
@@ -130,6 +192,8 @@ class WorkoutRoutineRepository(
                         workoutExerciseId = sessionExerciseId,
                         setNumber = index + 1,
                         weightKg = template.suggestedWeightKg,
+                        durationSeconds = template.targetDurationSeconds.takeIf { template.isTimed },
+                        trackingType = template.targetType,
                     )
                 )
             }
@@ -139,11 +203,18 @@ class WorkoutRoutineRepository(
 
     suspend fun allRoutinesForBackup() = routineDao.allRoutinesForBackup()
     suspend fun allRoutineExercisesForBackup() = routineDao.allRoutineExercisesForBackup()
+    suspend fun allFoldersForBackup() = routineDao.allFolders()
 
-    suspend fun restore(routines: List<WorkoutRoutineEntity>, exercises: List<WorkoutRoutineExerciseEntity>) {
+    suspend fun restore(
+        folders: List<RoutineFolderEntity>,
+        routines: List<WorkoutRoutineEntity>,
+        exercises: List<WorkoutRoutineExerciseEntity>,
+    ) {
         database.withTransaction {
             routineDao.clearAllRoutineExercises()
             routineDao.clearAllRoutines()
+            routineDao.clearAllFolders()
+            folders.forEach { routineDao.insertFolder(it) }
             routines.forEach { routineDao.insertRoutine(it) }
             exercises.forEach { routineDao.insertRoutineExercise(it) }
         }

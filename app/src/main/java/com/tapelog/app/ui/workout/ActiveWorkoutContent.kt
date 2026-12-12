@@ -32,16 +32,20 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AddCircle
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.filled.TrendingDown
+import androidx.compose.material.icons.filled.Whatshot
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -81,6 +85,8 @@ import androidx.compose.ui.zIndex
 import com.tapelog.app.core.TapeBlue
 import com.tapelog.app.core.TapeBg
 import com.tapelog.app.core.TapeGreen
+import com.tapelog.app.core.fromKg
+import com.tapelog.app.core.toKg
 import com.tapelog.app.core.TapeOutline
 import com.tapelog.app.core.TapeRed
 import com.tapelog.app.core.TapeSurface
@@ -90,6 +96,7 @@ import com.tapelog.app.core.TapeTextMuted
 import com.tapelog.app.core.TapeYellow
 import com.tapelog.app.data.local.WorkoutSetEntity
 import com.tapelog.app.domain.WorkoutReordering
+import com.tapelog.app.ui.common.PlateSelectorDialog
 import com.tapelog.app.domain.WorkoutTimerMath
 import com.tapelog.app.domain.model.WeightUnit
 import kotlinx.coroutines.delay
@@ -239,6 +246,11 @@ internal fun ActiveWorkoutContent(
                     onCompleteSet = viewModel::completeSet,
                     onUncompleteSet = viewModel::uncompleteSet,
                     onToggleSetType = viewModel::toggleSetType,
+                    onToggleFailure = viewModel::toggleFailure,
+                    onAddDrop = { set, displayWeight, reps ->
+                        viewModel.addDrop(set, displayWeight, item.unit.name, reps)
+                    },
+                    onRemoveDrop = viewModel::removeDrop,
                     onAddSet = { viewModel.addSet(item.item.id) },
                     onDeleteSet = { set ->
                         if (set.hasData) pendingSetDelete = item to set else viewModel.deleteSet(set)
@@ -247,6 +259,8 @@ internal fun ActiveWorkoutContent(
                         if (set.hasData) pendingLastSetDelete = item to set else viewModel.deleteLastSet(item.item.id)
                     },
                     onSetUnit = { unit -> viewModel.setExerciseUnit(item.item, unit.name) },
+                    barWeightKg = state.defaultBarWeightKg,
+                    platesKg = state.availablePlatesKg,
                     onSaveNote = { note -> viewModel.saveExerciseNote(item.item, note) },
                     onSetRest = { seconds -> viewModel.setExerciseRest(item.item, seconds) },
                     onToggleSuperset = { viewModel.toggleSuperset(item.item) },
@@ -467,10 +481,15 @@ private fun WorkoutExerciseCard(
     onCompleteSet: (WorkoutSetEntity, Double?, String) -> Unit,
     onUncompleteSet: (WorkoutSetEntity, Double?, String) -> Unit,
     onToggleSetType: (WorkoutSetEntity) -> Unit,
+    onToggleFailure: (WorkoutSetEntity) -> Unit,
+    onAddDrop: (WorkoutSetEntity, Double, Int) -> Unit,
+    onRemoveDrop: (WorkoutSetEntity, Int) -> Unit,
     onAddSet: () -> Unit,
     onDeleteSet: (WorkoutSetEntity) -> Unit,
     onDeleteLastSet: (WorkoutSetEntity) -> Unit,
     onSetUnit: (WeightUnit) -> Unit,
+    barWeightKg: Double,
+    platesKg: List<Double>,
     onSaveNote: (String) -> Unit,
     onSetRest: (Int) -> Unit,
     onToggleSuperset: () -> Unit,
@@ -560,7 +579,18 @@ private fun WorkoutExerciseCard(
                             }
                         }
                         Text(
-                            "${item.exercise.muscleGroup.displayName} · ${item.completedSets}/${item.sets.size} series · ${formatNumber(item.completedVolumeKg)} kg",
+                            buildString {
+                                append("${item.exercise.muscleGroup.displayName} · ")
+                                append("${item.completedSets}/${item.sets.size} series")
+                                if (item.completedVolumeKg > 0.0) {
+                                    append(" · ${formatNumber(item.completedVolumeKg)} kg")
+                                }
+                                if (item.completedTimedSeconds > 0) {
+                                    append(" · ${formatSetDuration(item.completedTimedSeconds)}")
+                                }
+                                if (item.failureSets > 0) append(" · ${item.failureSets} al fallo")
+                                if (item.dropSets > 0) append(" · ${item.dropSets} drops")
+                            },
                             color = TapeTextMuted,
                             fontSize = 11.sp,
                             maxLines = 1,
@@ -611,10 +641,15 @@ private fun WorkoutExerciseCard(
                         set = set,
                         previous = previous.getOrNull(set.setNumber - 1),
                         unit = unit,
+                        barWeightKg = barWeightKg,
+                        platesKg = platesKg,
                         onAutoSave = onSaveSet,
                         onComplete = { edited, weight -> onCompleteSet(edited, weight, unit.name) },
                         onUncomplete = { edited, weight -> onUncompleteSet(edited, weight, unit.name) },
                         onToggleType = { onToggleSetType(set) },
+                        onToggleFailure = { onToggleFailure(set) },
+                        onAddDrop = { displayWeight, reps -> onAddDrop(set, displayWeight, reps) },
+                        onRemoveDrop = { index -> onRemoveDrop(set, index) },
                         onDelete = { onDeleteSet(set) },
                     )
                 }
@@ -673,9 +708,9 @@ private fun SetColumnHeader() {
         Text("S", color = TapeTextMuted, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(26.dp))
         Text("Anterior", color = TapeTextMuted, fontSize = 10.sp, modifier = Modifier.width(48.dp))
         Text("Peso", color = TapeTextMuted, fontSize = 10.sp, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-        Text("Reps", color = TapeTextMuted, fontSize = 10.sp, modifier = Modifier.weight(0.72f), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-        Text("RIR", color = TapeTextMuted, fontSize = 10.sp, modifier = Modifier.weight(0.62f), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-        Spacer(Modifier.width(40.dp))
+        Text("Reps/s", color = TapeTextMuted, fontSize = 10.sp, modifier = Modifier.weight(0.72f), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        Text("RIR", color = TapeTextMuted, fontSize = 10.sp, modifier = Modifier.weight(0.55f), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        Spacer(Modifier.width(70.dp))
     }
 }
 
@@ -684,24 +719,40 @@ private fun WorkoutSetRow(
     set: WorkoutSetEntity,
     previous: WorkoutSetEntity?,
     unit: WeightUnit,
+    barWeightKg: Double,
+    platesKg: List<Double>,
     onAutoSave: (WorkoutSetEntity, Double?, String) -> Unit,
     onComplete: (WorkoutSetEntity, Double?) -> Unit,
     onUncomplete: (WorkoutSetEntity, Double?) -> Unit,
     onToggleType: () -> Unit,
+    onToggleFailure: () -> Unit,
+    onAddDrop: (Double, Int) -> Unit,
+    onRemoveDrop: (Int) -> Unit,
     onDelete: () -> Unit,
 ) {
     val initialWeight = set.weightKg?.let { formatWeight(it, unit) }.orEmpty()
     var weight by remember(set.id, set.weightKg, unit) { mutableStateOf(initialWeight) }
     var reps by remember(set.id, set.repetitions) { mutableStateOf(set.repetitions?.toString().orEmpty()) }
+    var duration by remember(set.id, set.durationSeconds) { mutableStateOf(set.durationSeconds?.toString().orEmpty()) }
     var rir by remember(set.id, set.rir) { mutableStateOf(set.rir?.let(::formatNumber).orEmpty()) }
+    var trackingType by remember(set.id, set.trackingType) { mutableStateOf(set.trackingType) }
     var menuOpen by remember(set.id) { mutableStateOf(false) }
+    var plateDialogOpen by remember(set.id) { mutableStateOf(false) }
+    var dropDialogOpen by remember(set.id) { mutableStateOf(false) }
 
     val weightValue = weight.replace(',', '.').toDoubleOrNull()
     val repsValue = reps.toIntOrNull()
+    val durationValue = duration.toIntOrNull()
     val rirValue = rir.replace(',', '.').toDoubleOrNull()
-    val edited = set.copy(repetitions = repsValue, rir = rirValue)
+    val timed = trackingType == WorkoutSetEntity.TYPE_TIME
+    val edited = set.copy(
+        repetitions = if (timed) null else repsValue,
+        durationSeconds = if (timed) durationValue else null,
+        rir = rirValue,
+        trackingType = trackingType,
+    )
 
-    LaunchedEffect(weight, reps, rir, set.isCompleted) {
+    LaunchedEffect(weight, reps, duration, rir, trackingType, set.isCompleted) {
         if (!set.isCompleted) {
             delay(280L)
             onAutoSave(edited, weightValue, unit.name)
@@ -715,12 +766,18 @@ private fun WorkoutSetRow(
         label = "setContainer",
     )
     val border by animateColorAsState(
-        if (completed) TapeGreen else TapeOutline,
+        when {
+            set.isFailure -> TapeRed
+            completed -> TapeGreen
+            else -> TapeOutline
+        },
         animationSpec = tween(220),
         label = "setBorder",
     )
     val checkScale by animateFloatAsState(if (completed) 1f else 0.86f, animationSpec = tween(180), label = "checkScale")
+    val canComplete = if (timed) (durationValue ?: 0) > 0 else (repsValue != null && repsValue >= 0)
 
+    Column(Modifier.fillMaxWidth()) {
     Row(
         Modifier.fillMaxWidth()
             .padding(vertical = 2.dp)
@@ -734,24 +791,80 @@ private fun WorkoutSetRow(
         Box {
             Box(
                 Modifier
-                    .width(26.dp)
-                    .height(38.dp)
+                    .width(28.dp)
+                    .height(40.dp)
                     .clip(RoundedCornerShape(6.dp))
-                    .background(if (set.isWarmup) TapeBlue.copy(alpha = 0.22f) else TapeSurface)
+                    .background(
+                        when {
+                            set.isFailure -> TapeRed.copy(alpha = 0.2f)
+                            set.isWarmup -> TapeBlue.copy(alpha = 0.22f)
+                            else -> TapeSurface
+                        }
+                    )
                     .clickable { menuOpen = true },
                 contentAlignment = Alignment.Center,
             ) {
-                Text(
-                    set.setNumber.toString(),
-                    color = if (set.isWarmup) TapeBlue else if (completed) TapeGreen else TapeTextMuted,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                )
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        set.setNumber.toString(),
+                        color = when {
+                            set.isFailure -> TapeRed
+                            set.isWarmup -> TapeBlue
+                            completed -> TapeGreen
+                            timed -> TapeYellow
+                            else -> TapeTextMuted
+                        },
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    val marker = when {
+                        set.isWarmup -> "W"
+                        set.isFailure -> "F"
+                        else -> null
+                    }
+                    val markerColor = when {
+                        set.isWarmup -> TapeBlue
+                        set.isFailure -> TapeRed
+                        else -> TapeTextMuted
+                    }
+                    if (marker != null || set.isDropSet) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                            if (marker != null) {
+                                Text(marker, color = markerColor, fontSize = 7.sp, fontWeight = FontWeight.Bold, lineHeight = 7.sp)
+                            }
+                            if (set.isDropSet) {
+                                Text("D", color = TapeYellow, fontSize = 7.sp, fontWeight = FontWeight.Bold, lineHeight = 7.sp)
+                            }
+                        }
+                    }
+                }
             }
             DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                 DropdownMenuItem(
+                    text = { Text(if (timed) "Registrar por repeticiones" else "Registrar por tiempo") },
+                    leadingIcon = { if (!timed) Icon(Icons.Default.Timer, contentDescription = null) },
+                    enabled = !completed,
+                    onClick = {
+                        menuOpen = false
+                        trackingType = if (timed) WorkoutSetEntity.TYPE_REPS else WorkoutSetEntity.TYPE_TIME
+                    },
+                )
+                DropdownMenuItem(
                     text = { Text(if (set.isWarmup) "Marcar efectiva" else "Marcar calentamiento") },
+                    leadingIcon = { Text(if (set.isWarmup) "🎯" else "🫀", fontSize = 16.sp) },
                     onClick = { menuOpen = false; onToggleType() },
+                )
+                DropdownMenuItem(
+                    text = { Text(if (set.isFailure) "Quitar marca de fallo" else "Marcar al fallo") },
+                    enabled = !set.isWarmup && !timed,
+                    leadingIcon = { if (!timed) Icon(Icons.Default.Whatshot, contentDescription = null, tint = TapeRed) },
+                    onClick = { menuOpen = false; onToggleFailure() },
+                )
+                DropdownMenuItem(
+                    text = { Text(if (set.isDropSet) "Editar dropset (${set.drops.size})" else "Añadir dropset") },
+                    enabled = !timed,
+                    leadingIcon = { if (!timed) Icon(Icons.Default.TrendingDown, contentDescription = null, tint = TapeYellow) },
+                    onClick = { menuOpen = false; dropDialogOpen = true },
                 )
                 DropdownMenuItem(
                     text = { Text("Eliminar serie", color = TapeRed) },
@@ -760,7 +873,7 @@ private fun WorkoutSetRow(
             }
         }
         Text(
-            formatPreviousSet(previous?.weightKg, previous?.repetitions, unit),
+            formatPreviousSet(previous, unit),
             color = if (completed) TapeGreen.copy(alpha = 0.85f) else TapeTextMuted,
             fontSize = 11.sp,
             maxLines = 1,
@@ -773,14 +886,31 @@ private fun WorkoutSetRow(
             modifier = Modifier.weight(1f),
             enabled = !completed,
             completed = completed,
+            contentDescription = "Peso",
         )
+        IconButton(
+            onClick = { plateDialogOpen = true },
+            enabled = !completed,
+            modifier = Modifier.size(30.dp),
+        ) {
+            Icon(
+                Icons.Default.AddCircle,
+                contentDescription = "Añadir discos",
+                tint = if (completed) TapeTextMuted.copy(alpha = 0.4f) else TapeBlue,
+                modifier = Modifier.size(22.dp),
+            )
+        }
         CompactNumberField(
-            value = reps,
-            onValueChange = { reps = it.filter { ch -> ch.isDigit() } },
+            value = if (timed) duration else reps,
+            onValueChange = { raw ->
+                if (timed) duration = raw.filter { it.isDigit() }.take(5)
+                else reps = raw.filter { ch -> ch.isDigit() }.take(4)
+            },
             allowDecimal = false,
             modifier = Modifier.weight(0.72f),
             enabled = !completed,
             completed = completed,
+            contentDescription = if (timed) "Duración en segundos" else "Repeticiones",
         )
         CompactNumberField(
             value = rir,
@@ -788,9 +918,10 @@ private fun WorkoutSetRow(
                 val parsed = raw.toDoubleOrNull()
                 if (raw.isEmpty() || parsed == null || parsed in 0.0..10.0) rir = raw
             },
-            modifier = Modifier.weight(0.62f),
+            modifier = Modifier.weight(0.55f),
             enabled = !completed,
             completed = completed,
+            contentDescription = "RIR",
         )
         Box(
             modifier = Modifier
@@ -799,7 +930,7 @@ private fun WorkoutSetRow(
                 .clip(CircleShape)
                 .background(if (completed) TapeGreen else TapeSurface)
                 .border(1.dp, if (completed) TapeGreen else TapeOutline, CircleShape)
-                .clickable(enabled = completed || (repsValue != null && repsValue >= 0)) {
+                .clickable(enabled = completed || canComplete) {
                     if (completed) onUncomplete(edited, weightValue) else onComplete(edited, weightValue)
                 },
             contentAlignment = Alignment.Center,
@@ -811,6 +942,93 @@ private fun WorkoutSetRow(
                 modifier = Modifier.size(24.dp),
             )
         }
+    }
+
+    var dropsExpanded by remember(set.id) { mutableStateOf(true) }
+    if (set.isDropSet) {
+        Row(
+            Modifier.fillMaxWidth()
+                .padding(start = 30.dp, top = 2.dp, bottom = 2.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .clickable { dropsExpanded = !dropsExpanded }
+                .padding(vertical = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Default.TrendingDown, contentDescription = "Dropset", tint = TapeYellow, modifier = Modifier.size(13.dp))
+            Text(
+                "Dropset · ${set.drops.size} bajada${if (set.drops.size == 1) "" else "s"}",
+                color = TapeYellow.copy(alpha = 0.9f),
+                fontSize = 10.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Icon(
+                if (dropsExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                contentDescription = if (dropsExpanded) "Ocultar drops" else "Mostrar drops",
+                tint = TapeYellow,
+                modifier = Modifier.size(14.dp),
+            )
+        }
+        if (dropsExpanded) {
+            Column(Modifier.fillMaxWidth().padding(start = 34.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                set.drops.forEachIndexed { index, drop ->
+                    Row(
+                        Modifier.fillMaxWidth()
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(TapeSurfaceVariant.copy(alpha = 0.6f))
+                            .padding(horizontal = 6.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("↳", color = TapeTextMuted, fontSize = 11.sp)
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(20.dp)) {
+                            Text("${index + 1}", color = TapeTextMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                if (set.isFailure) {
+                                    Text("F", color = TapeRed, fontSize = 7.sp, fontWeight = FontWeight.Bold, lineHeight = 7.sp)
+                                }
+                                Text("D", color = TapeYellow, fontSize = 7.sp, fontWeight = FontWeight.Bold, lineHeight = 7.sp)
+                            }
+                        }
+                        Text(
+                            "${formatWeight(drop.weightKg, unit)} ${unit.label} × ${drop.repetitions}",
+                            color = TapeText,
+                            fontSize = 11.sp,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(onClick = { onRemoveDrop(index) }) {
+                            Icon(Icons.Default.Delete, contentDescription = "Eliminar drop", tint = TapeRed, modifier = Modifier.size(16.dp))
+                        }
+                    }
+                }
+            }
+        }
+    }
+    }
+
+    if (dropDialogOpen) {
+        DropSetDialog(
+            set = set,
+            unit = unit,
+            onAdd = onAddDrop,
+            onRemove = onRemoveDrop,
+            onDismiss = { dropDialogOpen = false },
+        )
+    }
+
+    if (plateDialogOpen) {
+        PlateSelectorDialog(
+            initialWeightDisplay = weight,
+            unit = unit,
+            barWeightKg = barWeightKg,
+            availablePlatesKg = platesKg,
+            onDismiss = { plateDialogOpen = false },
+            onConfirm = { displayWeight, selectedUnit ->
+                val converted = displayWeight.toKg(selectedUnit).fromKg(unit)
+                weight = formatNumber(converted)
+                plateDialogOpen = false
+            },
+        )
     }
 }
 

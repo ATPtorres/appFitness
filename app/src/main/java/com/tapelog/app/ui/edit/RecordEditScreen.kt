@@ -54,12 +54,14 @@ import com.tapelog.app.domain.calc.BodyComposition
 import com.tapelog.app.domain.calc.NavyBodyFat
 import com.tapelog.app.domain.model.PhotoType
 import com.tapelog.app.domain.model.Profile
+import com.tapelog.app.ui.common.FormLegend
 import com.tapelog.app.ui.common.NumField
 import com.tapelog.app.ui.common.PhotoThumb
 import com.tapelog.app.ui.common.PrimaryButton
 import com.tapelog.app.ui.common.RowButton
 import com.tapelog.app.ui.common.ScreenScaffold
 import com.tapelog.app.ui.common.SectionCard
+import com.tapelog.app.ui.common.StickyActionBar
 import com.tapelog.app.ui.common.parseDouble
 import kotlinx.coroutines.launch
 import java.io.File
@@ -179,11 +181,92 @@ fun RecordEditScreen(
         if (h != null) BodyComposition.compute(weight.parseDouble()!!, effectivePgc, h) else null
     } else null
 
-    ScreenScaffold(title = if (recordId > 0) "Editar Body Record" else "Nuevo Body Record", onBack = onBack) { padding ->
+    fun saveRecord() {
+        val anyData = listOf(
+            weight.parseDouble(), height.parseDouble(), neck.parseDouble(), waist.parseDouble(),
+            hips.parseDouble(), chest.parseDouble(), underbust.parseDouble(), arm.parseDouble(),
+            forearm.parseDouble(), thigh.parseDouble(), calf.parseDouble(), manualPgc.parseDouble(),
+        ).any { it != null }
+        if (!anyData && existingPhotos.isEmpty() && pendingPhotos.isEmpty()) {
+            error = "Registra al menos un dato o una foto antes de guardar."
+            return
+        }
+        val numericTexts = listOf(
+            weight, height, neck, waist, hips, chest, underbust, arm, forearm, thigh, calf, manualPgc,
+        )
+        if (numericTexts.any { it.isNotBlank() && it.parseDouble() == null }) {
+            error = "Corrige los campos numéricos antes de guardar."
+            return
+        }
+        val enteredNumbers = listOf(
+            weight.parseDouble(), height.parseDouble(), neck.parseDouble(), waist.parseDouble(),
+            hips.parseDouble(), chest.parseDouble(), underbust.parseDouble(), arm.parseDouble(),
+            forearm.parseDouble(), thigh.parseDouble(), calf.parseDouble(), manualPgc.parseDouble(),
+        ).filterNotNull()
+        if (enteredNumbers.any { !it.isFinite() || it < 0.0 }) {
+            error = "Usa valores numéricos positivos."
+            return
+        }
+        if (weight.parseDouble()?.let { it !in 20.0..500.0 } == true ||
+            height.parseDouble()?.let { it !in 100.0..250.0 } == true ||
+            manualPgc.parseDouble()?.let { it !in 0.0..100.0 } == true ||
+            listOf(neck, waist, hips, chest, underbust, arm, forearm, thigh, calf)
+                .mapNotNull { it.parseDouble() }.any { it !in 1.0..300.0 }) {
+            error = "Revisa el peso, estatura, medidas y porcentaje de grasa."
+            return
+        }
+        error = ""
+        val rec = MeasurementRecordEntity(
+            id = recordId,
+            timestamp = timestamp,
+            weightKg = weight.parseDouble(),
+            heightCm = height.parseDouble(),
+            neckCm = neck.parseDouble(),
+            waistCm = waist.parseDouble(),
+            hipsCm = hips.parseDouble(),
+            chestCm = chest.parseDouble(),
+            underbustCm = underbust.parseDouble(),
+            armCm = arm.parseDouble(),
+            forearmCm = forearm.parseDouble(),
+            thighCm = thigh.parseDouble(),
+            calfCm = calf.parseDouble(),
+            note = note.trim(),
+            bodyFatPctManual = manualPgc.parseDouble(),
+            bodyFatPctComputed = computedPgc,
+            // Los básicos viven en Strength Records, no en Body Records.
+            squat1rmKg = null,
+            bench1rmKg = null,
+            deadlift1rmKg = null,
+        )
+        val pending = pendingPhotos.map { rel ->
+            PendingPhoto(rel, pendingPhotoTypes[rel] ?: PhotoType.UNKNOWN)
+        }
+        val changedTypes = existingPhotoTypes.filter { (id, type) ->
+            existingPhotos.firstOrNull { it.id == id }?.type != type
+        }
+        scope.launch {
+            container.repository.save(rec, pending, removedPhotoIds, changedTypes)
+            onSaved()
+        }
+    }
+
+    ScreenScaffold(
+        title = if (recordId > 0) "Editar Body Record" else "Nuevo Body Record",
+        onBack = onBack,
+        bottomBar = {
+            StickyActionBar {
+                PrimaryButton(text = "Guardar registro", onClick = ::saveRecord)
+            }
+        },
+    ) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding).padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            item {
+                FormLegend(text = "Obligatorio: al menos un dato o una foto. El resto es opcional.")
+            }
+
             item {
                 SectionCard(title = "Fecha y nota") {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -301,76 +384,6 @@ fun RecordEditScreen(
 
             item {
                 if (error.isNotBlank()) Text(error, color = TapeRed, style = tabularBody)
-                PrimaryButton(
-                    text = "Guardar registro",
-                    onClick = {
-                        val anyData = listOf(
-                            weight.parseDouble(), height.parseDouble(), neck.parseDouble(), waist.parseDouble(),
-                            hips.parseDouble(), chest.parseDouble(), underbust.parseDouble(), arm.parseDouble(),
-                            forearm.parseDouble(), thigh.parseDouble(), calf.parseDouble(), manualPgc.parseDouble(),
-                        ).any { it != null }
-                        if (!anyData && existingPhotos.isEmpty() && pendingPhotos.isEmpty()) {
-                            error = "Registra al menos un dato o una foto antes de guardar."
-                            return@PrimaryButton
-                        }
-                        val numericTexts = listOf(
-                            weight, height, neck, waist, hips, chest, underbust, arm, forearm, thigh, calf, manualPgc,
-                        )
-                        if (numericTexts.any { it.isNotBlank() && it.parseDouble() == null }) {
-                            error = "Corrige los campos numéricos antes de guardar."
-                            return@PrimaryButton
-                        }
-                        val enteredNumbers = listOf(
-                            weight.parseDouble(), height.parseDouble(), neck.parseDouble(), waist.parseDouble(),
-                            hips.parseDouble(), chest.parseDouble(), underbust.parseDouble(), arm.parseDouble(),
-                            forearm.parseDouble(), thigh.parseDouble(), calf.parseDouble(), manualPgc.parseDouble(),
-                        ).filterNotNull()
-                        if (enteredNumbers.any { !it.isFinite() || it < 0.0 }) {
-                            error = "Usa valores numéricos positivos."
-                            return@PrimaryButton
-                        }
-                        if (weight.parseDouble()?.let { it !in 20.0..500.0 } == true ||
-                            height.parseDouble()?.let { it !in 100.0..250.0 } == true ||
-                            manualPgc.parseDouble()?.let { it !in 0.0..100.0 } == true ||
-                            listOf(neck, waist, hips, chest, underbust, arm, forearm, thigh, calf)
-                                .mapNotNull { it.parseDouble() }.any { it !in 1.0..300.0 }) {
-                            error = "Revisa el peso, estatura, medidas y porcentaje de grasa."
-                            return@PrimaryButton
-                        }
-                        val rec = MeasurementRecordEntity(
-                            id = recordId,
-                            timestamp = timestamp,
-                            weightKg = weight.parseDouble(),
-                            heightCm = height.parseDouble(),
-                            neckCm = neck.parseDouble(),
-                            waistCm = waist.parseDouble(),
-                            hipsCm = hips.parseDouble(),
-                            chestCm = chest.parseDouble(),
-                            underbustCm = underbust.parseDouble(),
-                            armCm = arm.parseDouble(),
-                            forearmCm = forearm.parseDouble(),
-                            thighCm = thigh.parseDouble(),
-                            calfCm = calf.parseDouble(),
-                            note = note.trim(),
-                            bodyFatPctManual = manualPgc.parseDouble(),
-                            bodyFatPctComputed = computedPgc,
-                            // Los básicos viven en Strength Records, no en Body Records.
-                            squat1rmKg = null,
-                            bench1rmKg = null,
-                            deadlift1rmKg = null,
-                        )
-                        val pending = pendingPhotos.map { rel ->
-                            PendingPhoto(rel, pendingPhotoTypes[rel] ?: PhotoType.UNKNOWN)
-                        }
-                        val changedTypes = existingPhotoTypes.filter { (id, type) ->
-                            existingPhotos.firstOrNull { it.id == id }?.type != type
-                        }
-                        scope.launch {
-                            container.repository.save(rec, pending, removedPhotoIds, changedTypes)
-                            onSaved()
-                        }
-                    },
-                )
                 Spacer(Modifier.height(16.dp))
             }
         }

@@ -20,6 +20,27 @@ interface WorkoutRoutineDao {
     @Query("SELECT * FROM workout_routines ORDER BY updatedAt DESC")
     fun observeRoutines(): Flow<List<WorkoutRoutineWithExercises>>
 
+    @Query("SELECT * FROM routine_folders ORDER BY name COLLATE NOCASE")
+    fun observeFolders(): Flow<List<RoutineFolderEntity>>
+
+    @Query("SELECT * FROM routine_folders ORDER BY name COLLATE NOCASE")
+    suspend fun allFolders(): List<RoutineFolderEntity>
+
+    @Query("SELECT * FROM routine_folders WHERE id = :id")
+    suspend fun getFolder(id: Long): RoutineFolderEntity?
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertFolder(folder: RoutineFolderEntity): Long
+
+    @Update
+    suspend fun updateFolder(folder: RoutineFolderEntity)
+
+    @Query("DELETE FROM routine_folders WHERE id = :id")
+    suspend fun deleteFolder(id: Long)
+
+    @Query("UPDATE workout_routines SET folderId = NULL, updatedAt = :updatedAt WHERE folderId = :folderId")
+    suspend fun detachRoutinesFromFolder(folderId: Long, updatedAt: Long = System.currentTimeMillis())
+
     @Query("SELECT * FROM workout_routines WHERE id = :id")
     suspend fun getRoutine(id: Long): WorkoutRoutineEntity?
 
@@ -58,4 +79,7 @@ interface WorkoutRoutineDao {
 
     @Query("DELETE FROM workout_routines")
     suspend fun clearAllRoutines()
+
+    @Query("DELETE FROM routine_folders")
+    suspend fun clearAllFolders()
 }

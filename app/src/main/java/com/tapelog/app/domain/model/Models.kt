@@ -33,4 +33,8 @@ data class Profile(
     val defaultBarWeightKg: Double = 20.0,
     val platesKgCsv: String = "25,20,15,10,5,2.5,1.25",
     val compareBaseline: CompareBaseline = CompareBaseline.LAST,
+    /** Ponderación de una serie cuando el músculo es el principal. */
+    val primaryMuscleSetWeight: Double = 1.0,
+    /** Ponderación de una serie cuando el músculo es secundario. */
+    val secondaryMuscleSetWeight: Double = 0.5,
 )

@@ -3,10 +3,16 @@ package com.tapelog.app.ui.nav
 import com.tapelog.app.domain.ProgressMetric
 
 object Routes {
+    const val HOME = "home"
     const val DASHBOARD = "dashboard"
     const val HISTORY = "history"
     const val STRENGTH = "strength_records"
     const val WORKOUTS = "workouts"
+    const val WORKOUT_ACTIVE = "workout/active"
+    const val WORKOUT_ROUTINES = "workout/routines"
+    const val WORKOUT_EXERCISES = "workout/exercises"
+    const val WORKOUT_HISTORY = "workout/history"
+    const val WORKOUT_STATS = "workout/stats"
     const val EDIT = "edit/{recordId}"
     const val DETAIL = "detail/{recordId}"
     const val COMPARE = "compare"
@@ -17,6 +23,7 @@ object Routes {
     const val PHOTO_PROGRESS = "photo_progress"
     const val CALC_RECOMP = "calc_recomp"
     const val STRENGTH_EDIT = "strength/edit/{strengthId}"
+    const val ROUTINE_DETAIL = "routine/{routineId}"
 
     const val CALC_FFMI = "calc_ffmi"
     const val CALC_CALORIES = "calc_calories"
@@ -33,5 +40,6 @@ object Routes {
     fun detail(recordId: Long) = "detail/$recordId"
     fun viewer(photoId: Long) = "viewer/$photoId"
     fun strengthEdit(strengthId: Long) = "strength/edit/$strengthId"
+    fun routineDetail(routineId: Long) = "routine/$routineId"
     fun analytics(metric: ProgressMetric = ProgressMetric.WEIGHT) = "$ANALYTICS?metric=${metric.name}"
 }

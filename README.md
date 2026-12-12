@@ -1,4 +1,4 @@
-# TapeLog — Bitácora personal de físico y gimnasio
+﻿# TapeLog — Bitácora personal de físico y gimnasio
 
 App Android **offline-first, 100% local y sin cuentas** para registrar composición corporal,
 medidas, fotos de progreso, entrenamientos y fuerza. Incluye analítica avanzada, comparación
@@ -8,14 +8,14 @@ automática de fotos, análisis de recomposición, ranking natural de FFMI y res
 
 | Elemento | Valor |
 |---|---|
-| Versión de la app | **1.2.0** (`versionCode 3`) |
+| Versión de la app | **1.3.0** (`versionCode 4`) |
 | minSdk / targetSdk / compileSdk | **26 / 35 / 35** |
-| Room | **2.7.2** → esquema **v8** exportado en `app/schemas/` |
-| Respaldo JSON | **v6** (acepta v1–v6) |
+| Room | **2.7.2** → esquema **v10** exportado en `app/schemas/` |
+| Respaldo JSON | **v8** (acepta v1–v8) |
 | Kotlin / AGP / KSP | 2.0.20 / 8.7.3 / 2.0.20-1.0.25 |
 | Compose BOM | 2024.09.03 (Material 3, tema oscuro) |
 | Gradle wrapper | 8.9 |
-| Pruebas | **79** (dominio puro, Room/Robolectric y migraciones) |
+| Pruebas | **87** (dominio puro, Room/Robolectric y migraciones) |
 
 ## 2. Stack y decisiones
 
@@ -56,7 +56,11 @@ privado de la aplicación.
 - Gráfico histórico por levantamiento o total SBD.
 - Trofeo en registros que fijaron un PR, color diferenciado y badge **NUEVO PR** en el último.
 
-### 3.4 Dashboard
+### 3.4 Inicio y Dashboard
+- **Pantalla principal en cuadrícula de dos columnas** con bloques cuadrados: cada módulo abre
+  su propia vista y las rutinas guardadas aparecen como bloques sin límite de cantidad.
+- La tarjeta de entrenamiento activo aparece arriba con acceso directo para continuar.
+- Tocar una rutina abre su detalle con ejercicios, objetivos y acción **Iniciar rutina**.
 - **Lista de seguimiento personalizable** con 14 métricas disponibles: peso, % grasa, FFMI,
   masa magra, pecho, cintura, brazo, antebrazo, muslo, pantorrilla, banca, sentadilla,
   peso muerto y SBD total.
@@ -115,8 +119,14 @@ Es una referencia educativa, no un diagnóstico.
   si hay récord personal.
 - Cada ejercicio exige un **músculo primario** elegido en un desplegable Material 3 de un
   catálogo fijo de 19 grupos; no se admite texto libre ni guardar sin músculo.
-- Series con columnas **S · Anterior · Peso · Reps · RIR · ✓**, sin desplazamiento horizontal:
+- Series con columnas **S · Anterior · Peso · Reps/s · RIR · ✓**, sin desplazamiento horizontal:
   números grandes, entradas rápidas y guardado automático.
+- **Series por repeticiones o por tiempo**: el menú de cada serie alterna entre ambos modos; las
+  series por tiempo guardan la duración en segundos (plancha, isométricos) y no suman volumen.
+- **Selector visual de discos** con `+` en cada serie y en la calculadora: se escribe el peso
+  total y la unidad (kg/lb), y la app muestra cada disco por lado como icono de gimnasio.
+- **Formularios ergonómicos para una mano**: etiquetas con `*` para campos obligatorios, leyenda
+  de obligatoriedad y barra inferior fija con la acción principal.
 - Al completar una serie se marca con tarjeta verde, borde, check relleno, texto atenuado y una
   animación breve; es imposible confundirla con una pendiente.
 - El RIR es el único indicador de esfuerzo (se eliminó el RPE de la interfaz, la base de datos y
@@ -134,7 +144,8 @@ Es una referencia educativa, no un diagnóstico.
 - Estadísticas de entrenamiento y comparación con la sesión anterior.
 
 ### 3.10 Herramientas
-FFMI, calorías (TMB/TDEE), 1RM + tabla de reps, discos + descanso, análisis de progreso,
+FFMI, calorías (TMB/TDEE), 1RM + tabla de reps, discos + descanso (con selector rápido de discos
+por peso total y unidad, e iconos por lado), análisis de progreso,
 comparación automática de fotos, recomposición, comparador manual de fotos y ritmo/índices.
 
 ### 3.11 Catálogo de grupos musculares
@@ -174,13 +185,14 @@ versión 7 reciben `UPPER_BACK` por defecto al migrar, sin pérdida de datos.
 
 ## 5. Modelo de datos
 
-### Room v8
+### Room v9
 - `records`: medidas, peso, PGC manual/calculado y columnas heredadas de 1RM.
 - `photos`: `recordId` (FK con borrado en cascada), ruta relativa, fecha y `photoType`.
 - `strength_records`: fecha, básicos y nota.
 - Tablas de entrenamiento: `workout_exercises` (con `primaryMuscle TEXT NOT NULL` y
   `preferredUnit`), `workout_sessions`, `session_exercises` (con `unit`), `workout_sets` (RIR,
-  sin RPE), `workout_routines`, `workout_routine_exercises`.
+  `trackingType` REPS/TIME y `durationSeconds`), `workout_routines`,
+  `workout_routine_exercises` (con `targetType` y `targetDurationSeconds`).
 - DataStore: perfil (edad, sexo, estatura, actividad, unidad, barra, discos, referencia) y
   `dashboard_metrics` (orden de la lista de seguimiento).
 
@@ -198,18 +210,20 @@ compatibilidad de respaldos; la fuente de verdad de fuerza es `strength_records`
 | 5 → 6 | `photos.photoType TEXT NOT NULL DEFAULT 'UNKNOWN'`. |
 | 6 → 7 | Reconstrucción de `workout_exercises` con `primaryMuscle TEXT NOT NULL`; los nombres antiguos se mapean a IDs y lo desconocido pasa a `UPPER_BACK`, preservando sesiones, series y rutinas. |
 | 7 → 8 | `workout_exercises.preferredUnit`, `session_exercises.unit` y reconstrucción de `workout_sets` sin `rpe`. La unidad de cada ejercicio se hereda de su sesión más reciente. |
+| 8 → 9 | `workout_sets.trackingType` (`REPS`/`TIME`) y `durationSeconds`; `workout_routine_exercises.targetType` y `targetDurationSeconds`. Las filas existentes quedan en modo repeticiones. |
 
 El esquema se exporta a `app/schemas/` mediante KSP (`room.schemaLocation`). Las migraciones
-se prueban sobre SQLite real con Robolectric; la 6 → 7 verifica el mapeo y la 7 → 8 comprueba
-la retirada de RPE, la conservación de RIR y el relleno de unidades.
+se prueban sobre SQLite real con Robolectric; la 6 → 7 verifica el mapeo, la 7 → 8 comprueba
+la retirada de RPE, la conservación de RIR y el relleno de unidades, y la 8 → 9 valida los
+nuevos campos de series y rutinas.
 
 ## 6. Respaldos y exportaciones
 
 ### ZIP
 - Contiene `backup.json` + todas las fotos de `filesDir/photos/`.
-- **Backup JSON v6:** incluye registros, fotos con tipo, entrenamientos (músculo como ID),
-  Strength Records y unidad preferida por ejercicio.
-- Importa versiones **1 a 6**. Los respaldos antiguos sin `strengthRecords` derivan los
+- **Backup JSON v7:** incluye registros, fotos con tipo, entrenamientos (músculo como ID),
+  Strength Records, unidad preferida por ejercicio y series por reps o por tiempo.
+- Importa versiones **1 a 7**. Los respaldos antiguos sin `strengthRecords` derivan los
   Strength Records desde los 1RM heredados de los Body Records; los que no traen unidad
   asumen kg.
 - Validaciones: tamaño máximo de 2000 registros y 2000 fotos, IDs únicos, nombres de archivo
@@ -238,7 +252,7 @@ TapeLog/
 ├── settings.gradle.kts / build.gradle.kts / gradle/libs.versions.toml
 ├── app/
 │   ├── build.gradle.kts
-│   ├── schemas/com.tapelog.app.data.local.TapelogDatabase/6.json
+│   ├── schemas/com.tapelog.app.data.local.TapelogDatabase/9.json
 │   └── src/
 │       ├── main/
 │       │   ├── AndroidManifest.xml
@@ -267,6 +281,7 @@ TapeLog/
 │       │       └── ui/
 │       │           ├── nav/              # NavHost, rutas y menú de herramientas
 │       │           ├── common/           # cards, campos, chips, LineChart, FfmiRankCard
+│       │           ├── home/             # cuadrícula de Inicio y detalle de rutina
 │       │           ├── dashboard/
 │       │           ├── analytics/
 │       │           ├── photos/
@@ -286,12 +301,14 @@ TapeLog/
 
 Pestañas inferiores: **Inicio**, **Body**, **Entrenos**, **Herramientas**, **Ajustes**.
 
-La pestaña **Inicio** siempre vuelve al Dashboard: limpia las pantallas anidadas y no duplica
-entradas en la pila. Al cambiar a otra pestaña se guarda el estado del Dashboard y se restaura
-al regresar. Volver a tocar la pestaña activa no hace nada.
+La pestaña **Inicio** siempre vuelve a la cuadrícula (`home`): limpia las pantallas anidadas y
+no duplica entradas en la pila. Al cambiar a otra pestaña se guarda su estado y se restaura al
+regresar. Volver a tocar la pestaña activa no hace nada. El Dashboard sigue disponible como
+módulo independiente dentro de la cuadrícula.
 
 Rutas principales:
-`dashboard`, `history`, `workouts`, `strength_records`, `strength/edit/{strengthId}`,
+`home`, `routine/{routineId}`, `dashboard`, `history`, `workouts`, `strength_records`,
+`strength/edit/{strengthId}`,
 `edit/{recordId}`, `detail/{recordId}`, `compare`, `viewer/{photoId}`,
 `analytics?metric={metric}`, `dashboard_customize`, `photo_progress`, `calc_recomp`,
 `calc_ffmi`, `calc_calories`, `calc_onerm`, `calc_plates`, `calc_photos`, `calc_misc`,
@@ -327,10 +344,12 @@ Rutas principales:
 ```
 Cubren FFMI, recomposición, PRs/fuerza, analítica de progreso, series semanales por músculo,
 catálogo de grupos musculares, lista de seguimiento y su persistencia en DataStore,
-repositorios Room, respaldos, navegación de la pestaña Inicio y migraciones 5 → 6, 6 → 7 y 7 → 8.
+repositorios Room, respaldos, navegación de la pestaña Inicio y migraciones 5 → 6, 6 → 7, 7 → 8
+y 8 → 9.
 El módulo de entrenamientos añade pruebas de borrado de ejercicios y series, reemplazo,
 reordenación, unidades por ejercicio, descarte de sesión, precarga de series, temporizador de
-descanso, conversión kg/lb y persistencia de la sesión activa al reabrir la base.
+descanso, conversión kg/lb, series por tiempo y rutinas con objetivo temporal, y persistencia de
+la sesión activa al reabrir la base.
 Las pruebas de Room/Robolectric usan una base en memoria o SQLite real.
 
 ### Release firmado
@@ -360,3 +379,4 @@ Las pruebas de Room/Robolectric usan una base en memoria o SQLite real.
   cualesquiera.
 - No hay pantalla separada de “perfil corporal”: el ranking FFMI se muestra en el Dashboard,
   en la calculadora de composición/FFMI y en el detalle del registro.
+

@@ -8,6 +8,8 @@ data class WorkoutSummary(
     val averageRir: Double? = null,
     val previousVolumeKg: Double? = null,
     val previousCompletedSets: Int? = null,
+    /** Tiempo total de las series efectivas registradas por duración. */
+    val totalTimedSeconds: Int = 0,
 ) {
     val volumeDeltaPercent: Double?
         get() = previousVolumeKg?.takeIf { it > 0.0 }?.let { (volumeKg - it) / it * 100.0 }
