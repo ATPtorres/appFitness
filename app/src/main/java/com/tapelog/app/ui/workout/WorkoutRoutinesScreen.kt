@@ -1,4 +1,4 @@
-package com.tapelog.app.ui.workout
+﻿package com.tapelog.app.ui.workout
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -23,11 +23,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -35,8 +36,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -46,7 +45,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -57,7 +55,6 @@ import com.tapelog.app.core.TapeGreen
 import com.tapelog.app.core.TapeOutline
 import com.tapelog.app.core.TapeRed
 import com.tapelog.app.core.TapeSurface
-import com.tapelog.app.core.TapeSurfaceVariant
 import com.tapelog.app.core.TapeText
 import com.tapelog.app.core.TapeTextMuted
 import com.tapelog.app.core.TapeYellow
@@ -69,9 +66,6 @@ import com.tapelog.app.domain.MuscleVolumeWeighting
 import com.tapelog.app.domain.RoutineDurationEstimator
 import com.tapelog.app.ui.common.FormLegend
 import com.tapelog.app.ui.common.ScreenScaffold
-import com.tapelog.app.ui.common.SectionCard
-
-private const val NO_FOLDER_ID = -1L
 
 @Composable
 fun WorkoutRoutinesScreen(
@@ -81,7 +75,7 @@ fun WorkoutRoutinesScreen(
 ) {
     val state by viewModel.state.collectAsState()
 
-    var selectedFolderId by remember { mutableStateOf<Long?>(null) } // null = root, -1 = Sin carpeta
+    var selectedFolderId by remember { mutableStateOf<Long?>(null) } // null = root
     var showCreateExercise by remember { mutableStateOf(false) }
     var routinePickerFor by remember { mutableStateOf<Long?>(null) }
     var showCreateRoutine by remember { mutableStateOf(false) }
@@ -107,23 +101,12 @@ fun WorkoutRoutinesScreen(
     val folderIds = state.folders.map { it.id }.toSet()
     val routinesByFolder = state.folders.associate { folder -> folder.id to state.routines.filter { it.routine.folderId == folder.id } }
     val looseRoutines = state.routines.filter { it.routine.folderId == null || it.routine.folderId !in folderIds }
-
-    val selectedFolderName = when (selectedFolderId) {
-        null -> "Rutinas"
-        NO_FOLDER_ID -> "Sin carpeta"
-        else -> state.folders.firstOrNull { it.id == selectedFolderId }?.name ?: "Carpeta"
-    }
-    val selectedRoutines: List<WorkoutRoutineWithExercises> = when (selectedFolderId) {
-        null -> emptyList()
-        NO_FOLDER_ID -> looseRoutines
-        else -> routinesByFolder[selectedFolderId] ?: emptyList()
-    }
+    val selectedFolderName = selectedFolderId?.let { id -> state.folders.firstOrNull { it.id == id }?.name } ?: "Rutinas"
+    val selectedRoutines: List<WorkoutRoutineWithExercises> = selectedFolderId?.let { routinesByFolder[it] ?: emptyList() } ?: emptyList()
 
     ScreenScaffold(
         title = selectedFolderName,
-        onBack = {
-            if (selectedFolderId != null) selectedFolderId = null else onBack()
-        },
+        onBack = { if (selectedFolderId != null) selectedFolderId = null else onBack() },
     ) { padding ->
         LazyVerticalGrid(
             columns = GridCells.Fixed(2),
@@ -136,92 +119,67 @@ fun WorkoutRoutinesScreen(
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         OutlinedButton(onClick = { newRoutineFolderId = null; showCreateRoutine = true }, modifier = Modifier.weight(1f)) {
-                            Icon(Icons.Default.Add, contentDescription = null)
-                            Spacer(Modifier.size(4.dp))
-                            Text("Rutina")
+                            Icon(Icons.Default.Add, contentDescription = null); Spacer(Modifier.size(4.dp)); Text("Rutina")
                         }
                         OutlinedButton(onClick = { showCreateFolder = true }, modifier = Modifier.weight(1f)) {
-                            Icon(Icons.Default.Folder, contentDescription = null)
-                            Spacer(Modifier.size(4.dp))
-                            Text("Carpeta")
+                            Icon(Icons.Default.Folder, contentDescription = null); Spacer(Modifier.size(4.dp)); Text("Carpeta")
                         }
                     }
                 }
 
-                // Folder blocks
-                items(state.folders, key = { "folder_${it.id}" }) { folder ->
-                    val count = routinesByFolder[folder.id]?.size ?: 0
-                    FolderBlock(
-                        name = folder.name,
-                        count = count,
-                        onClick = { selectedFolderId = folder.id },
-                        onRename = { renameFolderTarget = folder; renameFolderDraft = folder.name },
-                        onDelete = { pendingFolderRemoval = folder },
-                    )
-                }
-
-                item(span = { GridItemSpan(maxLineSpan) }, key = "sin_carpeta_block") {
-                    FolderBlockWide(
-                        name = "Sin carpeta",
-                        count = looseRoutines.size,
-                        subtitle = if (looseRoutines.isEmpty()) "Rutinas sin carpeta aparecerán aquí" else "Rutinas sueltas",
-                        onClick = { selectedFolderId = NO_FOLDER_ID },
-                    )
-                }
-
-                if (state.routines.isEmpty() && state.folders.isEmpty()) {
+                if (state.folders.isNotEmpty()) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
-                        Text("Crea una carpeta o una rutina para empezar.", color = TapeTextMuted, fontSize = 13.sp)
+                        Text("Carpetas", color = TapeTextMuted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                    items(state.folders, key = { "folder_${it.id}" }) { folder ->
+                        FolderBlock(
+                            name = folder.name,
+                            count = routinesByFolder[folder.id]?.size ?: 0,
+                            onClick = { selectedFolderId = folder.id },
+                            onRename = { renameFolderTarget = folder; renameFolderDraft = folder.name },
+                            onDelete = { pendingFolderRemoval = folder },
+                        )
+                    }
+                }
+
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Text(if (state.folders.isEmpty()) "Rutinas" else "Sin carpeta", color = TapeTextMuted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = if (state.folders.isNotEmpty()) 4.dp else 0.dp))
+                }
+
+                if (looseRoutines.isEmpty()) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        Text("No hay rutinas aquí todavía.", color = TapeTextMuted, fontSize = 13.sp)
+                    }
+                } else {
+                    items(looseRoutines, key = { it.routine.id }) { routine ->
+                        RoutineSquareBlock(routine = routine, onClick = { manageRoutineTarget = routine })
                     }
                 }
             } else {
-                // Inside folder: actions
                 item(span = { GridItemSpan(maxLineSpan) }) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        OutlinedButton(
-                            onClick = {
-                                newRoutineFolderId = selectedFolderId.takeIf { it != NO_FOLDER_ID }
-                                showCreateRoutine = true
-                            },
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Icon(Icons.Default.Add, contentDescription = null)
-                            Spacer(Modifier.size(4.dp))
-                            Text("Crear rutina")
-                        }
+                    OutlinedButton(onClick = { newRoutineFolderId = selectedFolderId; showCreateRoutine = true }, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Default.Add, contentDescription = null); Spacer(Modifier.size(4.dp)); Text("Crear rutina en esta carpeta")
                     }
                 }
-
                 if (selectedRoutines.isEmpty()) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         Text("No hay rutinas en esta carpeta.", color = TapeTextMuted, fontSize = 13.sp)
                     }
                 } else {
                     items(selectedRoutines, key = { it.routine.id }) { routine ->
-                        RoutineSquareBlock(
-                            routine = routine,
-                            onClick = { manageRoutineTarget = routine },
-                        )
+                        RoutineSquareBlock(routine = routine, onClick = { manageRoutineTarget = routine })
                     }
                 }
             }
         }
     }
 
-    // --- Dialogs ---
     if (showCreateFolder) {
         AlertDialog(
             onDismissRequest = { showCreateFolder = false },
             title = { Text("Nueva carpeta") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = newFolderName, onValueChange = { newFolderName = it }, label = { Text("Nombre de la carpeta *") }, singleLine = true)
-                    FormLegend()
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { viewModel.createFolder(newFolderName); newFolderName = ""; showCreateFolder = false }, enabled = newFolderName.isNotBlank()) { Text("Crear") }
-            },
+            text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { OutlinedTextField(value = newFolderName, onValueChange = { newFolderName = it }, label = { Text("Nombre de la carpeta *") }, singleLine = true); FormLegend() } },
+            confirmButton = { TextButton(onClick = { viewModel.createFolder(newFolderName); newFolderName = ""; showCreateFolder = false }, enabled = newFolderName.isNotBlank()) { Text("Crear") } },
             dismissButton = { TextButton(onClick = { showCreateFolder = false }) { Text("Cancelar") } },
         )
     }
@@ -236,22 +194,12 @@ fun WorkoutRoutinesScreen(
                     if (state.folders.isNotEmpty()) {
                         Text("Carpeta (opcional)", color = TapeTextMuted, fontSize = 12.sp)
                         FilterChip(selected = newRoutineFolderId == null, onClick = { newRoutineFolderId = null }, label = { Text("Sin carpeta") })
-                        state.folders.forEach { folder ->
-                            FilterChip(selected = newRoutineFolderId == folder.id, onClick = { newRoutineFolderId = folder.id }, label = { Text(folder.name) })
-                        }
+                        state.folders.forEach { folder -> FilterChip(selected = newRoutineFolderId == folder.id, onClick = { newRoutineFolderId = folder.id }, label = { Text(folder.name) }) }
                     }
                     FormLegend()
                 }
             },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        viewModel.createRoutine(newRoutineName, folderId = newRoutineFolderId)
-                        newRoutineName = ""; newRoutineFolderId = null; showCreateRoutine = false
-                    },
-                    enabled = newRoutineName.isNotBlank(),
-                ) { Text("Crear") }
-            },
+            confirmButton = { TextButton(onClick = { viewModel.createRoutine(newRoutineName, folderId = newRoutineFolderId); newRoutineName = ""; newRoutineFolderId = null; showCreateRoutine = false }, enabled = newRoutineName.isNotBlank()) { Text("Crear") } },
             dismissButton = { TextButton(onClick = { showCreateRoutine = false }) { Text("Cancelar") } },
         )
     }
@@ -261,8 +209,6 @@ fun WorkoutRoutinesScreen(
         RoutineManageDialog(
             routine = fresh,
             exercises = state.exercises,
-            primaryWeight = state.primaryMuscleWeight,
-            secondaryWeight = state.secondaryMuscleWeight,
             onDismiss = { manageRoutineTarget = null },
             onStart = { viewModel.startRoutine(fresh.routine.id); manageRoutineTarget = null; onOpenActive() },
             onAddExercise = { routinePickerFor = fresh.routine.id },
@@ -276,13 +222,7 @@ fun WorkoutRoutinesScreen(
     }
 
     routinePickerFor?.let { routineId ->
-        ExercisePickerDialog(
-            title = "Añadir a la rutina",
-            exercises = state.exercises,
-            onSelect = { exercise -> routinePickerFor = null; routineTarget = routineId to exercise.id },
-            onDismiss = { routinePickerFor = null },
-            onCreate = { routinePickerFor = null; showCreateExercise = true },
-        )
+        ExercisePickerDialog(title = "Añadir a la rutina", exercises = state.exercises, onSelect = { exercise -> routinePickerFor = null; routineTarget = routineId to exercise.id }, onDismiss = { routinePickerFor = null }, onCreate = { routinePickerFor = null; showCreateExercise = true })
     }
 
     if (routineTarget != null) {
@@ -316,14 +256,10 @@ fun WorkoutRoutinesScreen(
             },
             confirmButton = {
                 val durationValid = routineMode == WorkoutSetEntity.TYPE_REPS || (routineDuration.toIntOrNull() ?: 0) in 1..86_400
-                TextButton(
-                    onClick = {
-                        viewModel.addExerciseToRoutine(target.first, target.second, routineSets.toIntOrNull() ?: 3, routineReps, routineWeight.replace(',', '.').toDoubleOrNull(), targetUnit, routineRest.toIntOrNull() ?: 90, targetType = routineMode, targetDurationSeconds = routineDuration.toIntOrNull())
-                        routineTarget = null
-                        routineSets = "3"; routineReps = "8-12"; routineWeight = ""; routineRest = "90"; routineMode = WorkoutSetEntity.TYPE_REPS; routineDuration = "45"
-                    },
-                    enabled = (routineSets.toIntOrNull() ?: 0) in 1..20 && (routineMode == WorkoutSetEntity.TYPE_TIME || routineReps.isNotBlank()) && durationValid && (routineRest.toIntOrNull() ?: -1) in 0..3600 && (routineWeight.isBlank() || (routineWeight.replace(',', '.').toDoubleOrNull()?.let { it >= 0.0 } == true)),
-                ) { Text("Añadir") }
+                TextButton(onClick = {
+                    viewModel.addExerciseToRoutine(target.first, target.second, routineSets.toIntOrNull() ?: 3, routineReps, routineWeight.replace(',', '.').toDoubleOrNull(), targetUnit, routineRest.toIntOrNull() ?: 90, targetType = routineMode, targetDurationSeconds = routineDuration.toIntOrNull())
+                    routineTarget = null; routineSets = "3"; routineReps = "8-12"; routineWeight = ""; routineRest = "90"; routineMode = WorkoutSetEntity.TYPE_REPS; routineDuration = "45"
+                }, enabled = (routineSets.toIntOrNull() ?: 0) in 1..20 && (routineMode == WorkoutSetEntity.TYPE_TIME || routineReps.isNotBlank()) && durationValid && (routineRest.toIntOrNull() ?: -1) in 0..3600 && (routineWeight.isBlank() || (routineWeight.replace(',', '.').toDoubleOrNull()?.let { it >= 0.0 } == true))) { Text("Añadir") }
             },
             dismissButton = { TextButton(onClick = { routineTarget = null }) { Text("Cancelar") } },
         )
@@ -335,13 +271,7 @@ fun WorkoutRoutinesScreen(
     }
 
     renameFolderTarget?.let { folder ->
-        AlertDialog(
-            onDismissRequest = { renameFolderTarget = null },
-            title = { Text("Renombrar carpeta") },
-            text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { OutlinedTextField(value = renameFolderDraft, onValueChange = { renameFolderDraft = it }, label = { Text("Nombre de la carpeta *") }, singleLine = true); FormLegend() } },
-            confirmButton = { TextButton(onClick = { viewModel.renameFolder(folder.id, renameFolderDraft); renameFolderTarget = null }, enabled = renameFolderDraft.isNotBlank()) { Text("Guardar") } },
-            dismissButton = { TextButton(onClick = { renameFolderTarget = null }) { Text("Cancelar") } },
-        )
+        AlertDialog(onDismissRequest = { renameFolderTarget = null }, title = { Text("Renombrar carpeta") }, text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { OutlinedTextField(value = renameFolderDraft, onValueChange = { renameFolderDraft = it }, label = { Text("Nombre de la carpeta *") }, singleLine = true); FormLegend() } }, confirmButton = { TextButton(onClick = { viewModel.renameFolder(folder.id, renameFolderDraft); renameFolderTarget = null }, enabled = renameFolderDraft.isNotBlank()) { Text("Guardar") } }, dismissButton = { TextButton(onClick = { renameFolderTarget = null }) { Text("Cancelar") } })
     }
 
     pendingFolderRemoval?.let { folder ->
@@ -349,29 +279,11 @@ fun WorkoutRoutinesScreen(
     }
 
     moveRoutineTarget?.let { routine ->
-        AlertDialog(
-            onDismissRequest = { moveRoutineTarget = null },
-            title = { Text("Mover «${routine.routine.name}»") },
-            text = {
-                Column {
-                    TextButton(onClick = { viewModel.moveRoutineToFolder(routine.routine.id, null); moveRoutineTarget = null }, modifier = Modifier.fillMaxWidth()) { Text(if (routine.routine.folderId == null) "Sin carpeta ✓" else "Sin carpeta") }
-                    state.folders.forEach { folder ->
-                        TextButton(onClick = { viewModel.moveRoutineToFolder(routine.routine.id, folder.id); moveRoutineTarget = null }, modifier = Modifier.fillMaxWidth()) { Text(if (routine.routine.folderId == folder.id) "${folder.name} ✓" else folder.name) }
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { moveRoutineTarget = null }) { Text("Cerrar") } },
-        )
+        AlertDialog(onDismissRequest = { moveRoutineTarget = null }, title = { Text("Mover «${routine.routine.name}»") }, text = { Column { TextButton(onClick = { viewModel.moveRoutineToFolder(routine.routine.id, null); moveRoutineTarget = null }, modifier = Modifier.fillMaxWidth()) { Text(if (routine.routine.folderId == null) "Sin carpeta ✓" else "Sin carpeta") }; state.folders.forEach { folder -> TextButton(onClick = { viewModel.moveRoutineToFolder(routine.routine.id, folder.id); moveRoutineTarget = null }, modifier = Modifier.fillMaxWidth()) { Text(if (routine.routine.folderId == folder.id) "${folder.name} ✓" else folder.name) } } } }, confirmButton = { TextButton(onClick = { moveRoutineTarget = null }) { Text("Cerrar") } })
     }
 
     volumeRoutineTarget?.let { routine ->
-        MuscleVolumeDialog(
-            title = "Volumen de «${routine.routine.name}»",
-            entries = routineMuscleVolume(routine = routine, exercises = state.exercises, primaryWeight = state.primaryMuscleWeight, secondaryWeight = state.secondaryMuscleWeight),
-            primaryWeight = state.primaryMuscleWeight,
-            secondaryWeight = state.secondaryMuscleWeight,
-            onDismiss = { volumeRoutineTarget = null },
-        )
+        MuscleVolumeDialog(title = "Volumen de «${routine.routine.name}»", entries = routineMuscleVolume(routine = routine, exercises = state.exercises, primaryWeight = state.primaryMuscleWeight, secondaryWeight = state.secondaryMuscleWeight), primaryWeight = state.primaryMuscleWeight, secondaryWeight = state.secondaryMuscleWeight, onDismiss = { volumeRoutineTarget = null })
     }
 
     if (showCreateExercise) {
@@ -384,18 +296,12 @@ fun WorkoutRoutinesScreen(
 }
 
 @Composable
-private fun FolderBlock(
-    name: String,
-    count: Int,
-    onClick: () -> Unit,
-    onRename: () -> Unit,
-    onDelete: () -> Unit,
-) {
+private fun FolderBlock(name: String, count: Int, onClick: () -> Unit, onRename: () -> Unit, onDelete: () -> Unit) {
     Card(
-        modifier = Modifier.fillMaxWidth().height(120.dp).clickable(onClick = onClick),
+        modifier = Modifier.fillMaxWidth().height(112.dp).clickable(onClick = onClick),
         colors = CardDefaults.cardColors(containerColor = TapeSurface),
         shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.dp, TapeOutline),
+        border = BorderStroke(1.dp, TapeBlue.copy(alpha = 0.45f)),
     ) {
         Column(Modifier.fillMaxSize().padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -409,28 +315,6 @@ private fun FolderBlock(
             Spacer(Modifier.weight(1f))
             Text(name, color = TapeText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text("$count rutina${if (count == 1) "" else "s"}", color = TapeTextMuted, fontSize = 11.sp)
-        }
-    }
-}
-
-@Composable
-private fun FolderBlockWide(name: String, count: Int, subtitle: String, onClick: () -> Unit) {
-    Card(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
-        colors = CardDefaults.cardColors(containerColor = TapeSurfaceVariant),
-        shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.dp, TapeOutline),
-    ) {
-        Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(TapeYellow.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
-                Icon(Icons.Default.Folder, contentDescription = null, tint = TapeYellow, modifier = Modifier.size(22.dp))
-            }
-            Spacer(Modifier.size(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(name, color = TapeText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                Text("$subtitle · $count rutina${if (count == 1) "" else "s"}", color = TapeTextMuted, fontSize = 12.sp)
-            }
-            Icon(Icons.Default.ChevronRight, contentDescription = null, tint = TapeTextMuted)
         }
     }
 }
@@ -460,8 +344,6 @@ private fun RoutineSquareBlock(routine: WorkoutRoutineWithExercises, onClick: ()
 private fun RoutineManageDialog(
     routine: WorkoutRoutineWithExercises,
     exercises: List<com.tapelog.app.data.local.ExerciseEntity>,
-    primaryWeight: Double,
-    secondaryWeight: Double,
     onDismiss: () -> Unit,
     onStart: () -> Unit,
     onAddExercise: () -> Unit,
