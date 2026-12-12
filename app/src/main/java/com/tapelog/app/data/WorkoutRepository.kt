@@ -151,13 +151,36 @@ class WorkoutRepository(
         orderedIds.forEachIndexed { index, id -> dao.updateExerciseOrder(id, index) }
     }
 
-    /** Elimina un ejercicio de la sesión activa junto con sus series. */
-    suspend fun deleteExercise(item: WorkoutExerciseEntity) = database.withTransaction {
+    data class DeletedExerciseSnapshot(
+        val item: WorkoutExerciseEntity,
+        val sets: List<WorkoutSetEntity>,
+    )
+
+    /** Elimina un ejercicio de la sesión activa junto con sus series. Devuelve snapshot para deshacer. */
+    suspend fun deleteExercise(item: WorkoutExerciseEntity): DeletedExerciseSnapshot = database.withTransaction {
         requireActiveSession(item.sessionId)
         val current = dao.sessionExercises(item.sessionId).map { it.workoutExercise }
         require(current.any { it.id == item.id }) { "El ejercicio ya no está en la sesión." }
+        val sets = dao.setsForExercise(item.id)
         dao.deleteSessionExercise(item.id)
         val remaining = dao.sessionExercises(item.sessionId).map { it.workoutExercise }
+        remaining.forEachIndexed { index, entry ->
+            if (entry.orderIndex != index) dao.updateExerciseOrder(entry.id, index)
+        }
+        DeletedExerciseSnapshot(item = item, sets = sets)
+    }
+
+    /** Restaura un ejercicio eliminado (deshacer). */
+    suspend fun restoreDeletedExercise(snapshot: DeletedExerciseSnapshot) = database.withTransaction {
+        requireActiveSession(snapshot.item.sessionId)
+        val existing = dao.sessionExercises(snapshot.item.sessionId).map { it.workoutExercise }
+        val newExerciseId = dao.insertSessionExercise(
+            snapshot.item.copy(id = 0, orderIndex = snapshot.item.orderIndex.coerceAtMost(existing.size))
+        )
+        snapshot.sets.sortedBy { it.setNumber }.forEach { set ->
+            dao.insertSet(set.copy(id = 0, workoutExerciseId = newExerciseId))
+        }
+        val remaining = dao.sessionExercises(snapshot.item.sessionId).map { it.workoutExercise }
         remaining.forEachIndexed { index, entry ->
             if (entry.orderIndex != index) dao.updateExerciseOrder(entry.id, index)
         }
@@ -392,23 +415,33 @@ class WorkoutRepository(
         dao.updateSet(latest.copy(isCompleted = false, completedAt = null))
     }
 
-    /** Elimina una serie concreta y renumera las restantes. */
-    suspend fun deleteSet(setId: Long) = database.withTransaction {
+    /** Elimina una serie concreta y renumera las restantes. Devuelve la serie eliminada para poder deshacer. */
+    suspend fun deleteSet(setId: Long): WorkoutSetEntity = database.withTransaction {
         val set = dao.getSet(setId) ?: error("La serie ya no existe.")
         val session = dao.sessionForSet(setId) ?: error("No se encontró la sesión.")
         require(session.status == WorkoutSessionEntity.STATUS_ACTIVE) { "El entrenamiento ya terminó." }
         dao.deleteSet(setId)
         renumberSets(set.workoutExerciseId)
+        set
     }
 
-    /** Elimina la última serie del ejercicio. */
-    suspend fun deleteLastSet(workoutExerciseId: Long) = database.withTransaction {
+    /** Elimina la última serie del ejercicio. Devuelve la serie eliminada para poder deshacer. */
+    suspend fun deleteLastSet(workoutExerciseId: Long): WorkoutSetEntity = database.withTransaction {
         val item = dao.getSessionExercise(workoutExerciseId) ?: error("No se encontró el ejercicio.")
         requireActiveSession(item.sessionId)
         val last = dao.setsForExercise(workoutExerciseId).maxByOrNull { it.setNumber }
             ?: error("Este ejercicio no tiene series.")
         dao.deleteSet(last.id)
         renumberSets(workoutExerciseId)
+        last
+    }
+
+    /** Restaura una serie eliminada (deshacer). */
+    suspend fun restoreDeletedSet(set: WorkoutSetEntity) = database.withTransaction {
+        val item = dao.getSessionExercise(set.workoutExerciseId) ?: error("El ejercicio ya no existe en la sesión.")
+        requireActiveSession(item.sessionId)
+        dao.insertSet(set.copy(id = 0))
+        renumberSets(set.workoutExerciseId)
     }
 
     suspend fun pauseSession(sessionId: Long): WorkoutSessionEntity {

@@ -70,6 +70,10 @@ fun SettingsScreen(onOpenDashboardCustomize: () -> Unit) {
     var baselineMenu by remember { mutableStateOf(false) }
     var stats by remember { mutableStateOf(0 to 0L) }
     var confirmWipe by remember { mutableStateOf(false) }
+    var trainingReminderEnabled by remember { mutableStateOf(false) }
+    var trainingReminderTime by remember { mutableStateOf("18:00") }
+    var weighInReminderEnabled by remember { mutableStateOf(false) }
+    var weighInReminderTime by remember { mutableStateOf("08:00") }
 
     LaunchedEffect(profile) {
         age = profile.age?.toString() ?: ""
@@ -80,6 +84,10 @@ fun SettingsScreen(onOpenDashboardCustomize: () -> Unit) {
         bar = Format.num(profile.defaultBarWeightKg.fromKg(profile.preferredUnit), 1)
         plates = profile.platesKgCsv
         baseline = profile.compareBaseline
+        trainingReminderEnabled = profile.trainingReminderEnabled
+        trainingReminderTime = "%02d:%02d".format(profile.trainingReminderHour, profile.trainingReminderMinute)
+        weighInReminderEnabled = profile.weighInReminderEnabled
+        weighInReminderTime = "%02d:%02d".format(profile.weighInReminderHour, profile.weighInReminderMinute)
         stats = container.photoManager.photosStats()
     }
 
@@ -112,6 +120,13 @@ fun SettingsScreen(onOpenDashboardCustomize: () -> Unit) {
             runCatching { container.backupManager.exportStrengthCsv(uri) }
                 .onSuccess { Toast.makeText(context, "CSV de fuerza exportado", Toast.LENGTH_LONG).show() }
                 .onFailure { Toast.makeText(context, "No se pudo exportar CSV de fuerza: ${it.message}", Toast.LENGTH_LONG).show() }
+        }
+    }
+    val exportTrainingCsv = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        if (uri != null) scope.launch {
+            runCatching { container.backupManager.exportTrainingCsvZip(uri) }
+                .onSuccess { Toast.makeText(context, "CSV de entrenos exportado", Toast.LENGTH_LONG).show() }
+                .onFailure { Toast.makeText(context, "No se pudo exportar CSV de entrenos: ${it.message}", Toast.LENGTH_LONG).show() }
         }
     }
 
@@ -211,8 +226,44 @@ fun SettingsScreen(onOpenDashboardCustomize: () -> Unit) {
                     RowButton(text = "Exportar CSV de fuerza (SBD)", onClick = {
                         exportStrengthCsv.launch("tapelog_strength.csv")
                     })
+                    RowButton(text = "Exportar CSV de entrenos (ZIP)", onClick = {
+                        exportTrainingCsv.launch("tapelog_training_csv.zip")
+                    })
                     Spacer(Modifier.height(10.dp))
                     Text("Importar reemplaza todos los datos actuales; conviene exportar un ZIP antes.", color = TapeTextMuted, style = tabularBody)
+                }
+            }
+            item {
+                SectionCard(title = "Recordatorios") {
+                    Text("Notificaciones locales para entrenar o pesarte. Sin internet.", color = TapeTextMuted, style = tabularBody)
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(selected = trainingReminderEnabled, onClick = { trainingReminderEnabled = !trainingReminderEnabled }, label = { Text("Entrenamiento") })
+                        FilterChip(selected = weighInReminderEnabled, onClick = { weighInReminderEnabled = !weighInReminderEnabled }, label = { Text("Pesaje") })
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    androidx.compose.material3.OutlinedTextField(value = trainingReminderTime, onValueChange = { trainingReminderTime = it.filter { c -> c.isDigit() || c == ':' }.take(5) }, label = { Text("Hora entreno (HH:MM)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    Spacer(Modifier.height(8.dp))
+                    androidx.compose.material3.OutlinedTextField(value = weighInReminderTime, onValueChange = { weighInReminderTime = it.filter { c -> c.isDigit() || c == ':' }.take(5) }, label = { Text("Hora pesaje (HH:MM)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    Spacer(Modifier.height(8.dp))
+                    RowButton(text = "Guardar recordatorios", onClick = {
+                        val (th, tm) = parseTime(trainingReminderTime, 18, 0)
+                        val (wh, wm) = parseTime(weighInReminderTime, 8, 0)
+                        scope.launch {
+                            container.profileStore.update {
+                                it.copy(
+                                    trainingReminderEnabled = trainingReminderEnabled,
+                                    trainingReminderHour = th,
+                                    trainingReminderMinute = tm,
+                                    weighInReminderEnabled = weighInReminderEnabled,
+                                    weighInReminderHour = wh,
+                                    weighInReminderMinute = wm,
+                                )
+                            }
+                            com.tapelog.app.data.ReminderScheduler.scheduleAll(context)
+                            Toast.makeText(context, "Recordatorios guardados", Toast.LENGTH_SHORT).show()
+                        }
+                    })
                 }
             }
             item {
@@ -253,3 +304,10 @@ private fun formatBytes(bytes: Long): String = when {
     else -> "$bytes B"
 }
 
+
+private fun parseTime(raw: String, defaultHour: Int, defaultMinute: Int): Pair<Int, Int> {
+    val parts = raw.trim().split(":")
+    val h = parts.getOrNull(0)?.toIntOrNull() ?: defaultHour
+    val m = parts.getOrNull(1)?.toIntOrNull() ?: defaultMinute
+    return h.coerceIn(0, 23) to m.coerceIn(0, 59)
+}

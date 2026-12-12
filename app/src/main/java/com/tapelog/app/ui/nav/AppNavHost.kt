@@ -17,6 +17,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Modifier
@@ -65,9 +66,29 @@ import com.tapelog.app.ui.workout.WorkoutsScreen
 private data class TabItem(val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector, val route: String)
 
 @Composable
-fun AppNavHost() {
+fun AppNavHost(
+    widgetAction: String? = null,
+    onWidgetActionConsumed: () -> Unit = {},
+) {
     val navController = rememberNavController()
     val app = LocalContext.current.applicationContext as TapelogApp
+
+    LaunchedEffect(widgetAction) {
+        when (widgetAction) {
+            com.tapelog.app.widget.StartWorkoutWidget.ACTION_START_WORKOUT -> {
+                navController.navigate(Routes.WORKOUT_ACTIVE) { launchSingleTop = true }
+                onWidgetActionConsumed()
+            }
+            com.tapelog.app.widget.LastRoutineWidget.ACTION_OPEN_ROUTINES -> {
+                navController.navigate(Routes.WORKOUT_ROUTINES) { launchSingleTop = true }
+                onWidgetActionConsumed()
+            }
+            com.tapelog.app.widget.LogWeightWidget.ACTION_LOG_WEIGHT -> {
+                navController.navigate(Routes.edit(0))
+                onWidgetActionConsumed()
+            }
+        }
+    }
     val workoutViewModel: WorkoutViewModel = viewModel(
         factory = WorkoutViewModelFactory(app.container.workoutRepository, app.container.profileStore, app.container.workoutRoutineRepository)
     )

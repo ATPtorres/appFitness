@@ -233,3 +233,76 @@ object WorkoutAnalyticsCalculator {
         )
     }
 }
+
+data class TrainingCalendarDay(
+    val dateEpochDay: Long,
+    val sessions: Int,
+)
+
+data class TrainingCalendarSummary(
+    val trainedDaysLast30: Int = 0,
+    val sessionsLast7Days: Int = 0,
+    val currentWeekSessions: Int = 0,
+    val currentStreakDays: Int = 0,
+    val bestStreakDays: Int = 0,
+    val recentDays: List<TrainingCalendarDay> = emptyList(), // last 28 days
+)
+
+object TrainingCalendarCalculator {
+    fun calculate(
+        sessions: List<com.tapelog.app.data.local.WorkoutSessionEntity>,
+        nowMillis: Long = System.currentTimeMillis(),
+        zoneId: java.time.ZoneId = java.time.ZoneId.systemDefault(),
+    ): TrainingCalendarSummary {
+        val completed = sessions.filter { it.status == com.tapelog.app.data.local.WorkoutSessionEntity.STATUS_COMPLETED }
+        val byDay = completed.groupBy {
+            java.time.Instant.ofEpochMilli(it.endedAt ?: it.startedAt).atZone(zoneId).toLocalDate()
+        }.mapValues { it.value.size }
+
+        val today = java.time.Instant.ofEpochMilli(nowMillis).atZone(zoneId).toLocalDate()
+        val last30Start = today.minusDays(29)
+        val last7Start = today.minusDays(6)
+        val weekStart = today.with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY))
+
+        val trainedDaysLast30 = (0L..29L).count { byDay.containsKey(last30Start.plusDays(it)) }
+        val sessionsLast7Days = (0L..6L).sumOf { byDay[last7Start.plusDays(it)] ?: 0 }
+        val currentWeekSessions = (0L..6L).sumOf { dayOffset ->
+            val d = weekStart.plusDays(dayOffset)
+            if (d.isAfter(today)) 0 else (byDay[d] ?: 0)
+        }
+
+        // streak: consecutive days ending today or yesterday
+        var streak = 0
+        var cursor = if (byDay.containsKey(today)) today else today.minusDays(1)
+        while (byDay.containsKey(cursor)) {
+            streak++
+            cursor = cursor.minusDays(1)
+        }
+        if (!byDay.containsKey(today) && !byDay.containsKey(today.minusDays(1))) streak = 0
+
+        // best streak
+        val allDays = byDay.keys.sorted()
+        var best = 0
+        var run = 0
+        var prev: java.time.LocalDate? = null
+        for (d in allDays) {
+            run = if (prev != null && d == prev.plusDays(1)) run + 1 else 1
+            if (run > best) best = run
+            prev = d
+        }
+
+        val recentDays = (27L downTo 0L).map { offset ->
+            val d = today.minusDays(offset)
+            TrainingCalendarDay(d.toEpochDay(), byDay[d] ?: 0)
+        }
+
+        return TrainingCalendarSummary(
+            trainedDaysLast30 = trainedDaysLast30,
+            sessionsLast7Days = sessionsLast7Days,
+            currentWeekSessions = currentWeekSessions,
+            currentStreakDays = streak,
+            bestStreakDays = best,
+            recentDays = recentDays,
+        )
+    }
+}

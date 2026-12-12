@@ -214,7 +214,10 @@ class RestTimerBootReceiver : BroadcastReceiver() {
             Intent.ACTION_TIME_CHANGED,
             Intent.ACTION_TIMEZONE_CHANGED,
             Intent.ACTION_MY_PACKAGE_REPLACED,
-            -> RestTimerNotifications.reschedule(context)
+            -> {
+                RestTimerNotifications.reschedule(context)
+                ReminderScheduler.scheduleAll(context)
+            }
         }
     }
 }

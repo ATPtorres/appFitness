@@ -5,6 +5,7 @@ import com.tapelog.app.data.BackupManager
 import com.tapelog.app.data.PhotoManager
 import com.tapelog.app.data.ProfileStore
 import com.tapelog.app.data.RecordRepository
+import com.tapelog.app.data.ReminderScheduler
 import com.tapelog.app.data.StrengthRecordRepository
 import com.tapelog.app.data.RestTimerNotifications
 import com.tapelog.app.data.WorkoutRepository
@@ -32,6 +33,7 @@ class TapelogApp : Application() {
         container = AppContainer(this)
         RestTimerNotifications.createChannel(this)
         RestTimerNotifications.reschedule(this)
+        ReminderScheduler.scheduleAll(this)
     }
 }
 

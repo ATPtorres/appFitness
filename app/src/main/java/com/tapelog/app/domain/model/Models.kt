@@ -37,4 +37,10 @@ data class Profile(
     val primaryMuscleSetWeight: Double = 1.0,
     /** Ponderación de una serie cuando el músculo es secundario. */
     val secondaryMuscleSetWeight: Double = 0.5,
+    val trainingReminderEnabled: Boolean = false,
+    val trainingReminderHour: Int = 18,
+    val trainingReminderMinute: Int = 0,
+    val weighInReminderEnabled: Boolean = false,
+    val weighInReminderHour: Int = 8,
+    val weighInReminderMinute: Int = 0,
 )

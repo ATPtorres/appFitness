@@ -28,6 +28,44 @@
             android:exported="false" />
 
         <receiver
+            android:name=".data.ReminderReceiver"
+            android:enabled="true"
+            android:exported="false" />
+
+        <receiver
+            android:name=".widget.StartWorkoutWidget"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_start_workout_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.LastRoutineWidget"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_last_routine_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.LogWeightWidget"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_log_weight_info" />
+        </receiver>
+
+        <receiver
             android:name=".data.RestTimerBootReceiver"
             android:enabled="true"
             android:exported="true">

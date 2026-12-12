@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -63,6 +64,14 @@ fun ActiveWorkoutScreen(
     LaunchedEffect(Unit) { viewModel.refreshActiveSession() }
 
     val active = state.activeSession
+
+    // Mantener pantalla encendida durante el entrenamiento activo.
+    val activity = context as? android.app.Activity
+    DisposableEffect(active != null, activity) {
+        if (active != null) activity?.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        onDispose { activity?.window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
+    }
+
     ScreenScaffold(
         title = if (active != null) "Entrenamiento" else "Entrenar",
         onBack = onBack,

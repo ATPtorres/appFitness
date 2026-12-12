@@ -47,8 +47,25 @@ fun WorkoutAnalyticsContent(
             secondaryMuscleWeight = secondaryMuscleWeight,
         )
     }
+    val calendar = remember(sessions) { com.tapelog.app.domain.TrainingCalendarCalculator.calculate(sessions) }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        SectionCard(title = "Consistencia") {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+                Metric("Racha actual", "${calendar.currentStreakDays} días", Modifier.weight(1f))
+                Metric("Mejor racha", "${calendar.bestStreakDays} días", Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+                Metric("Esta semana", "${calendar.currentWeekSessions} sesiones", Modifier.weight(1f))
+                Metric("Últimos 7 días", "${calendar.sessionsLast7Days} sesiones", Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(10.dp))
+            Metric("Días entrenados (30d)", "${calendar.trainedDaysLast30} días", Modifier.fillMaxWidth())
+            Spacer(Modifier.height(10.dp))
+            TrainingCalendarGrid(calendar.recentDays)
+            Text("Últimas 4 semanas. Verde = entrenaste ese día.", color = TapeTextMuted)
+        }
         SectionCard(title = "Periodo de análisis") {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 WorkoutAnalyticsPeriod.entries.forEach { option ->
@@ -173,4 +190,38 @@ private fun formatWeightedSets(value: Double): String {
     val rounded = if (value % 1.0 == 0.0) value.toInt().toString() else String.format(java.util.Locale.US, "%.1f", value)
     val label = if (value == 1.0) "serie" else "series"
     return " "
+}
+
+@Composable
+private fun TrainingCalendarGrid(days: List<com.tapelog.app.domain.TrainingCalendarDay>) {
+    val rows = days.chunked(7)
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+            listOf("L", "M", "X", "J", "V", "S", "D").forEach {
+                Box(modifier = Modifier.weight(1f), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                    Text(it, color = TapeTextMuted)
+                }
+            }
+        }
+        rows.forEach { week ->
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                week.forEach { day ->
+                    val trained = day.sessions > 0
+                    val color = if (trained) Color(0xFF4CAF50) else androidx.compose.material3.MaterialTheme.colorScheme.surfaceVariant
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(22.dp)
+                            .background(color, RoundedCornerShape(5.dp)),
+                        contentAlignment = androidx.compose.ui.Alignment.Center,
+                    ) {
+                        if (day.sessions > 1) Text(day.sessions.toString(), color = Color.White)
+                    }
+                }
+                repeat((7 - week.size).coerceAtLeast(0)) {
+                    Spacer(Modifier.weight(1f))
+                }
+            }
+        }
+    }
 }

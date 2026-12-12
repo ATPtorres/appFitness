@@ -54,6 +54,11 @@ data class WorkoutExerciseUiItem(
         }
 }
 
+sealed interface WorkoutUndo {
+    data class DeletedSet(val set: WorkoutSetEntity) : WorkoutUndo
+    data class DeletedExercise(val snapshot: WorkoutRepository.DeletedExerciseSnapshot, val name: String) : WorkoutUndo
+}
+
 data class WorkoutUiState(
     val exercises: List<ExerciseEntity> = emptyList(),
     val sessions: List<WorkoutSessionEntity> = emptyList(),
@@ -70,6 +75,8 @@ data class WorkoutUiState(
     val secondaryMuscleWeight: Double = 0.5,
     val error: String? = null,
     val lastSummary: WorkoutSummary? = null,
+    val pendingUndo: WorkoutUndo? = null,
+    val undoMessage: String? = null,
 )
 
 class WorkoutViewModel(
@@ -223,8 +230,13 @@ class WorkoutViewModel(
     }
 
     fun deleteExercise(item: WorkoutExerciseEntity) = launchAction {
-        repository.deleteExercise(item)
-        _state.value = _state.value.copy(collapsedExerciseIds = _state.value.collapsedExerciseIds - item.id)
+        val name = _state.value.sessionItems.firstOrNull { it.item.id == item.id }?.exercise?.name ?: "Ejercicio"
+        val snapshot = repository.deleteExercise(item)
+        _state.value = _state.value.copy(
+            collapsedExerciseIds = _state.value.collapsedExerciseIds - item.id,
+            pendingUndo = WorkoutUndo.DeletedExercise(snapshot, name),
+            undoMessage = "Ejercicio eliminado",
+        )
         refresh()
     }
 
@@ -341,13 +353,35 @@ class WorkoutViewModel(
     }
 
     fun deleteSet(set: WorkoutSetEntity) = launchAction {
-        repository.deleteSet(set.id)
+        val deleted = repository.deleteSet(set.id)
+        _state.value = _state.value.copy(
+            pendingUndo = WorkoutUndo.DeletedSet(deleted),
+            undoMessage = "Serie eliminada",
+        )
         refresh()
     }
 
     fun deleteLastSet(workoutExerciseId: Long) = launchAction {
-        repository.deleteLastSet(workoutExerciseId)
+        val deleted = repository.deleteLastSet(workoutExerciseId)
+        _state.value = _state.value.copy(
+            pendingUndo = WorkoutUndo.DeletedSet(deleted),
+            undoMessage = "Serie eliminada",
+        )
         refresh()
+    }
+
+    fun undoLastDelete() = launchAction {
+        when (val undo = _state.value.pendingUndo) {
+            is WorkoutUndo.DeletedSet -> repository.restoreDeletedSet(undo.set)
+            is WorkoutUndo.DeletedExercise -> repository.restoreDeletedExercise(undo.snapshot)
+            null -> return@launchAction
+        }
+        _state.value = _state.value.copy(pendingUndo = null, undoMessage = null)
+        refresh()
+    }
+
+    fun clearUndo() {
+        _state.value = _state.value.copy(pendingUndo = null, undoMessage = null)
     }
 
     // Temporizador

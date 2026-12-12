@@ -1,4 +1,4 @@
-package com.tapelog.app.ui.workout
+﻿package com.tapelog.app.ui.workout
 
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.animateColorAsState
@@ -58,6 +58,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -124,11 +127,23 @@ internal fun ActiveWorkoutContent(
     var dragOffset by remember { mutableFloatStateOf(0f) }
     var lastAutoScroll by remember { mutableLongStateOf(0L) }
 
-    var pendingExerciseDelete by remember { mutableStateOf<WorkoutExerciseUiItem?>(null) }
-    var pendingSetDelete by remember { mutableStateOf<Pair<WorkoutExerciseUiItem, WorkoutSetEntity>?>(null) }
-    var pendingLastSetDelete by remember { mutableStateOf<Pair<WorkoutExerciseUiItem, WorkoutSetEntity>?>(null) }
     var pendingDiscard by remember { mutableStateOf(false) }
     var replaceTarget by remember { mutableStateOf<WorkoutExerciseUiItem?>(null) }
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(state.undoMessage) {
+        val message = state.undoMessage ?: return@LaunchedEffect
+        val result = snackbarHostState.showSnackbar(
+            message = message,
+            actionLabel = "Deshacer",
+            withDismissAction = true,
+        )
+        if (result == SnackbarResult.ActionPerformed) {
+            viewModel.undoLastDelete()
+        } else {
+            viewModel.clearUndo()
+        }
+    }
 
     val exerciseIds = state.sessionItems.map { it.item.id }
     val exerciseIdsState = rememberUpdatedState(exerciseIds)
@@ -258,12 +273,8 @@ internal fun ActiveWorkoutContent(
                     },
                     onRemoveDrop = viewModel::removeDrop,
                     onAddSet = { viewModel.addSet(item.item.id) },
-                    onDeleteSet = { set ->
-                        if (set.hasData) pendingSetDelete = item to set else viewModel.deleteSet(set)
-                    },
-                    onDeleteLastSet = { set ->
-                        if (set.hasData) pendingLastSetDelete = item to set else viewModel.deleteLastSet(item.item.id)
-                    },
+                    onDeleteSet = { set -> viewModel.deleteSet(set) },
+                    onDeleteLastSet = { _ -> viewModel.deleteLastSet(item.item.id) },
                     onSetUnit = { unit -> viewModel.setExerciseUnit(item.item, unit.name) },
                     barWeightKg = state.defaultBarWeightKg,
                     platesKg = state.availablePlatesKg,
@@ -271,7 +282,7 @@ internal fun ActiveWorkoutContent(
                     onSetRest = { seconds -> viewModel.setExerciseRest(item.item, seconds) },
                     onToggleSuperset = { viewModel.toggleSuperset(item.item) },
                     onReplace = { replaceTarget = item },
-                    onDelete = { pendingExerciseDelete = item },
+                    onDelete = { viewModel.deleteExercise(item.item) },
                     onDragStart = {
                         draggingId = item.item.id
                         dragOffset = 0f
@@ -292,6 +303,11 @@ internal fun ActiveWorkoutContent(
                 }
             }
         }
+
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 76.dp),
+        )
 
         // Acciones de sesión siempre accesibles con el pulgar.
         Surface(
@@ -315,42 +331,6 @@ internal fun ActiveWorkoutContent(
                 ) { Text("Finalizar entrenamiento") }
             }
         }
-    }
-
-    pendingExerciseDelete?.let { target ->
-        ConfirmDeleteDialog(
-            title = "¿Eliminar este ejercicio?",
-            message = "Se eliminarán «${target.exercise.name}» y todas sus series de esta sesión.",
-            onConfirm = {
-                viewModel.deleteExercise(target.item)
-                pendingExerciseDelete = null
-            },
-            onDismiss = { pendingExerciseDelete = null },
-        )
-    }
-
-    pendingSetDelete?.let { (target, set) ->
-        ConfirmDeleteDialog(
-            title = "¿Eliminar la serie ${set.setNumber}?",
-            message = "La serie contiene datos registrados en «${target.exercise.name}». Esta acción no se puede deshacer.",
-            onConfirm = {
-                viewModel.deleteSet(set)
-                pendingSetDelete = null
-            },
-            onDismiss = { pendingSetDelete = null },
-        )
-    }
-
-    pendingLastSetDelete?.let { (target, set) ->
-        ConfirmDeleteDialog(
-            title = "¿Eliminar la última serie?",
-            message = "La serie ${set.setNumber} de «${target.exercise.name}» contiene datos registrados. Esta acción no se puede deshacer.",
-            onConfirm = {
-                viewModel.deleteLastSet(target.item.id)
-                pendingLastSetDelete = null
-            },
-            onDismiss = { pendingLastSetDelete = null },
-        )
     }
 
     if (pendingDiscard) {
@@ -520,6 +500,7 @@ private fun WorkoutExerciseCard(
     )
     val borderColor = when {
         dragging -> TapeYellow.copy(alpha = 0.7f)
+        item.item.supersetGroupId != null -> TapeBlue.copy(alpha = 0.8f)
         item.isPersonalRecord -> TapeGreen.copy(alpha = 0.65f)
         else -> TapeOutline
     }
@@ -640,6 +621,14 @@ private fun WorkoutExerciseCard(
                             onClick = { menuOpen = false; onDelete() },
                         )
                     }
+                }
+            }
+
+            if (item.item.supersetGroupId != null) {
+                Spacer(Modifier.height(4.dp))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Box(Modifier.size(8.dp).clip(CircleShape).background(TapeBlue))
+                    Text("Superserie ${item.item.supersetGroupId} · ejercicios vinculados", color = TapeBlue, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
 
@@ -1063,6 +1052,13 @@ private fun ExerciseSettings(
                     label = { Text("${seconds}s", fontSize = 11.sp) },
                 )
             }
+            if (item.item.supersetGroupId != null) {
+                FilterChip(
+                    selected = item.item.restSeconds == 0,
+                    onClick = { onSetRest(0) },
+                    label = { Text("Sin descanso (ronda)", fontSize = 11.sp) },
+                )
+            }
         }
         OutlinedTextField(
             value = note,
@@ -1244,3 +1240,4 @@ private fun RestTimeDialog(
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
     )
 }
+

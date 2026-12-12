@@ -488,6 +488,71 @@ class BackupManager(
         }
     }
 
+    /** Exporta entrenos/sesiones/series a un ZIP con CSVs. */
+    suspend fun exportTrainingCsvZip(uri: Uri) = withContext(Dispatchers.IO) {
+        val sessions = workoutDaoAllSessions()
+        val exercises = workoutRepository.allExercisesForBackup()
+        val sessionExercises = workoutRepository.allSessionExercisesForBackup()
+        val sets = workoutRepository.allSetsForBackup()
+        val routines = workoutRoutineRepository.allRoutinesForBackup()
+        val routineExercises = workoutRoutineRepository.allRoutineExercisesForBackup()
+        val exerciseNameById = exercises.associate { it.id to it.name }
+
+        fun esc(value: Any?): String = "\"" + (value?.toString() ?: "").replace("\"", "\"\"") + "\""
+
+        val sessionsCsv = buildString {
+            appendLine("id,startedAt,endedAt,status,unit,notes,totalPausedMillis")
+            sessions.forEach { s ->
+                appendLine(listOf(s.id, s.startedAt, s.endedAt, esc(s.status), esc(s.unit), esc(s.notes), s.totalPausedMillis).joinToString(","))
+            }
+        }
+        val exercisesCsv = buildString {
+            appendLine("sessionExerciseId,sessionId,exerciseId,exerciseName,orderIndex,unit,restSeconds,supersetGroupId,notes")
+            sessionExercises.forEach { se ->
+                appendLine(listOf(se.id, se.sessionId, se.exerciseId, esc(exerciseNameById[se.exerciseId] ?: ""), se.orderIndex, esc(se.unit), se.restSeconds, esc(se.supersetGroupId), esc(se.notes)).joinToString(","))
+            }
+        }
+        val setsCsv = buildString {
+            appendLine("setId,sessionExerciseId,sessionId,exerciseName,setNumber,type,trackingType,weightKg,repetitions,durationSeconds,rir,isCompleted,isFailure,dropsCsv,completedAt")
+            val sessionIdByExercise = sessionExercises.associate { it.id to it.sessionId }
+            val nameBySessionExercise = sessionExercises.associate { it.id to (exerciseNameById[it.exerciseId] ?: "") }
+            sets.forEach { st ->
+                appendLine(listOf(
+                    st.id, st.workoutExerciseId, sessionIdByExercise[st.workoutExerciseId], esc(nameBySessionExercise[st.workoutExerciseId] ?: ""),
+                    st.setNumber, esc(st.setType), esc(st.trackingType), st.weightKg, st.repetitions, st.durationSeconds, st.rir,
+                    st.isCompleted, st.isFailure, esc(st.dropsCsv), st.completedAt,
+                ).joinToString(","))
+            }
+        }
+        val routinesCsv = buildString {
+            appendLine("routineId,name,folderId,notes,createdAt,updatedAt")
+            routines.forEach { r -> appendLine(listOf(r.id, esc(r.name), r.folderId, esc(r.notes), r.createdAt, r.updatedAt).joinToString(",")) }
+        }
+        val routineExercisesCsv = buildString {
+            appendLine("id,routineId,exerciseId,exerciseName,orderIndex,targetSets,targetReps,targetType,targetDurationSeconds,restSeconds,suggestedWeightKg,supersetGroupId")
+            routineExercises.forEach { re ->
+                appendLine(listOf(re.id, re.routineId, re.exerciseId, esc(exerciseNameById[re.exerciseId] ?: ""), re.orderIndex, re.targetSets, esc(re.targetReps), esc(re.targetType), re.targetDurationSeconds, re.restSeconds, re.suggestedWeightKg, esc(re.supersetGroupId)).joinToString(","))
+            }
+        }
+
+        val output = context.contentResolver.openOutputStream(uri)
+            ?: error("No se pudo abrir el destino del CSV.")
+        ZipOutputStream(output).use { zip ->
+            fun entry(name: String, content: String) {
+                zip.putNextEntry(ZipEntry(name))
+                content.byteInputStream().copyTo(zip)
+                zip.closeEntry()
+            }
+            entry("sessions.csv", sessionsCsv)
+            entry("session_exercises.csv", exercisesCsv)
+            entry("sets.csv", setsCsv)
+            entry("routines.csv", routinesCsv)
+            entry("routine_exercises.csv", routineExercisesCsv)
+        }
+    }
+
+    private suspend fun workoutDaoAllSessions() = workoutRepository.allSessionsForBackup()
+
     /** Valida que todos los identificadores de la lista de músculos existan en el catálogo. */
     private fun isValidMuscleCsv(csv: String): Boolean =
         csv.isBlank() || csv.split(',').filter { it.isNotBlank() }.all { MuscleGroup.fromStorage(it) != null }
