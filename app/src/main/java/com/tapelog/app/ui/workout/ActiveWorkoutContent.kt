@@ -250,6 +250,12 @@ internal fun ActiveWorkoutContent(
                     onAddDrop = { set, displayWeight, reps ->
                         viewModel.addDrop(set, displayWeight, item.unit.name, reps)
                     },
+                    onUpdateDrop = { set, index, displayWeight, reps ->
+                        viewModel.updateDrop(set, index, displayWeight, item.unit.name, reps)
+                    },
+                    onToggleDropCompleted = { set, index, completed, displayWeight, reps ->
+                        viewModel.setDropCompleted(set, index, completed, displayWeight, item.unit.name, reps)
+                    },
                     onRemoveDrop = viewModel::removeDrop,
                     onAddSet = { viewModel.addSet(item.item.id) },
                     onDeleteSet = { set ->
@@ -483,6 +489,8 @@ private fun WorkoutExerciseCard(
     onToggleSetType: (WorkoutSetEntity) -> Unit,
     onToggleFailure: (WorkoutSetEntity) -> Unit,
     onAddDrop: (WorkoutSetEntity, Double, Int) -> Unit,
+    onUpdateDrop: (WorkoutSetEntity, Int, Double?, Int?) -> Unit,
+    onToggleDropCompleted: (WorkoutSetEntity, Int, Boolean, Double?, Int?) -> Unit,
     onRemoveDrop: (WorkoutSetEntity, Int) -> Unit,
     onAddSet: () -> Unit,
     onDeleteSet: (WorkoutSetEntity) -> Unit,
@@ -649,6 +657,8 @@ private fun WorkoutExerciseCard(
                         onToggleType = { onToggleSetType(set) },
                         onToggleFailure = { onToggleFailure(set) },
                         onAddDrop = { displayWeight, reps -> onAddDrop(set, displayWeight, reps) },
+                        onUpdateDrop = { index, weight, reps -> onUpdateDrop(set, index, weight, reps) },
+                        onToggleDropCompleted = { index, completed, weight, reps -> onToggleDropCompleted(set, index, completed, weight, reps) },
                         onRemoveDrop = { index -> onRemoveDrop(set, index) },
                         onDelete = { onDeleteSet(set) },
                     )
@@ -727,6 +737,8 @@ private fun WorkoutSetRow(
     onToggleType: () -> Unit,
     onToggleFailure: () -> Unit,
     onAddDrop: (Double, Int) -> Unit,
+    onUpdateDrop: (Int, Double?, Int?) -> Unit,
+    onToggleDropCompleted: (Int, Boolean, Double?, Int?) -> Unit,
     onRemoveDrop: (Int) -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -970,36 +982,19 @@ private fun WorkoutSetRow(
             )
         }
         if (dropsExpanded) {
-            Column(Modifier.fillMaxWidth().padding(start = 34.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(Modifier.fillMaxWidth().padding(start = 30.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 set.drops.forEachIndexed { index, drop ->
-                    Row(
-                        Modifier.fillMaxWidth()
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(TapeSurfaceVariant.copy(alpha = 0.6f))
-                            .padding(horizontal = 6.dp, vertical = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text("↳", color = TapeTextMuted, fontSize = 11.sp)
-                        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(20.dp)) {
-                            Text("${index + 1}", color = TapeTextMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                                if (set.isFailure) {
-                                    Text("F", color = TapeRed, fontSize = 7.sp, fontWeight = FontWeight.Bold, lineHeight = 7.sp)
-                                }
-                                Text("D", color = TapeYellow, fontSize = 7.sp, fontWeight = FontWeight.Bold, lineHeight = 7.sp)
-                            }
-                        }
-                        Text(
-                            "${formatWeight(drop.weightKg, unit)} ${unit.label} × ${drop.repetitions}",
-                            color = TapeText,
-                            fontSize = 11.sp,
-                            modifier = Modifier.weight(1f),
-                        )
-                        TextButton(onClick = { onRemoveDrop(index) }) {
-                            Icon(Icons.Default.Delete, contentDescription = "Eliminar drop", tint = TapeRed, modifier = Modifier.size(16.dp))
-                        }
-                    }
+                    DropSetRow(
+                        index = index,
+                        drop = drop,
+                        parentFailure = set.isFailure,
+                        unit = unit,
+                        barWeightKg = barWeightKg,
+                        platesKg = platesKg,
+                        onSave = { weightKgDisplay, repsValue -> onUpdateDrop(index, weightKgDisplay, repsValue) },
+                        onToggleCompleted = { completed, weightKgDisplay, repsValue -> onToggleDropCompleted(index, completed, weightKgDisplay, repsValue) },
+                        onDelete = { onRemoveDrop(index) },
+                    )
                 }
             }
         }
@@ -1065,5 +1060,115 @@ private fun ExerciseSettings(
                 Text("Superserie: ${item.item.supersetGroupId}", color = TapeTextMuted, fontSize = 11.sp)
             }
         }
+    }
+}
+
+@Composable
+private fun DropSetRow(
+    index: Int,
+    drop: com.tapelog.app.domain.model.SetDrop,
+    parentFailure: Boolean,
+    unit: WeightUnit,
+    barWeightKg: Double,
+    platesKg: List<Double>,
+    onSave: (Double?, Int?) -> Unit,
+    onToggleCompleted: (Boolean, Double?, Int?) -> Unit,
+    onDelete: () -> Unit,
+) {
+    val initialWeight = if (drop.weightKg > 0.0) formatWeight(drop.weightKg, unit) else ""
+    var weight by remember(index, drop.weightKg, unit) { mutableStateOf(initialWeight) }
+    var reps by remember(index, drop.repetitions) { mutableStateOf(if (drop.repetitions > 0) drop.repetitions.toString() else "") }
+    var plateDialogOpen by remember(index) { mutableStateOf(false) }
+    val weightValue = weight.replace(',', '.').toDoubleOrNull()
+    val repsValue = reps.toIntOrNull()
+
+    LaunchedEffect(weight, reps, drop.isCompleted) {
+        if (!drop.isCompleted) {
+            delay(280L)
+            onSave(weightValue, repsValue)
+        }
+    }
+
+    val completed = drop.isCompleted
+    val container by animateColorAsState(
+        if (completed) Color(0xFF10281A) else TapeSurfaceVariant.copy(alpha = 0.7f),
+        animationSpec = tween(180), label = "dropContainer$index"
+    )
+    val border by animateColorAsState(
+        if (completed) TapeGreen else TapeOutline, animationSpec = tween(180), label = "dropBorder$index"
+    )
+    val checkScale by animateFloatAsState(if (completed) 1f else 0.86f, animationSpec = tween(150), label = "dropCheck$index")
+    val canComplete = (repsValue ?: 0) > 0
+
+    Row(
+        Modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .background(container)
+            .border(1.dp, border, RoundedCornerShape(8.dp))
+            .padding(horizontal = 4.dp, vertical = 3.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(24.dp)) {
+            Text("D${index + 1}", color = TapeYellow, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+            if (parentFailure) {
+                Text("F", color = TapeRed, fontSize = 7.sp, fontWeight = FontWeight.Bold, lineHeight = 7.sp)
+            }
+        }
+        CompactNumberField(
+            value = weight,
+            onValueChange = { weight = it },
+            modifier = Modifier.weight(1f),
+            enabled = !completed,
+            completed = completed,
+            contentDescription = "Peso drop",
+        )
+        IconButton(onClick = { plateDialogOpen = true }, enabled = !completed, modifier = Modifier.size(28.dp)) {
+            Icon(Icons.Default.AddCircle, contentDescription = "Discos", tint = if (completed) TapeTextMuted.copy(alpha = 0.4f) else TapeBlue, modifier = Modifier.size(18.dp))
+        }
+        CompactNumberField(
+            value = reps,
+            onValueChange = { reps = it.filter { ch -> ch.isDigit() }.take(4) },
+            allowDecimal = false,
+            modifier = Modifier.weight(0.7f),
+            enabled = !completed,
+            completed = completed,
+            contentDescription = "Reps drop",
+        )
+        Box(
+            modifier = Modifier
+                .size(34.dp)
+                .graphicsLayer { scaleX = checkScale; scaleY = checkScale }
+                .clip(CircleShape)
+                .background(if (completed) TapeGreen else TapeSurface)
+                .border(1.dp, if (completed) TapeGreen else TapeOutline, CircleShape)
+                .clickable(enabled = completed || canComplete) { onToggleCompleted(!completed, weightValue, repsValue) },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                Icons.Default.Check,
+                contentDescription = if (completed) "Desmarcar drop" else "Completar drop",
+                tint = if (completed) Color(0xFF06210F) else TapeTextMuted.copy(alpha = 0.55f),
+                modifier = Modifier.size(20.dp),
+            )
+        }
+        IconButton(onClick = onDelete, modifier = Modifier.size(28.dp)) {
+            Icon(Icons.Default.Delete, contentDescription = "Eliminar drop", tint = TapeRed, modifier = Modifier.size(16.dp))
+        }
+    }
+
+    if (plateDialogOpen) {
+        PlateSelectorDialog(
+            initialWeightDisplay = weight,
+            unit = unit,
+            barWeightKg = barWeightKg,
+            availablePlatesKg = platesKg,
+            onDismiss = { plateDialogOpen = false },
+            onConfirm = { displayWeight, selectedUnit ->
+                val converted = displayWeight.toKg(selectedUnit).fromKg(unit)
+                weight = formatNumber(converted)
+                plateDialogOpen = false
+            },
+        )
     }
 }

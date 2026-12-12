@@ -315,6 +315,39 @@ class WorkoutRepository(
         dao.updateSet(latest.copy(dropsCsv = SetDrops.encode(drops)))
     }
 
+    /** Actualiza peso/repeticiones de una bajada del dropset. */
+    suspend fun updateDrop(setId: Long, index: Int, displayWeight: Double?, unit: String, repetitions: Int?) {
+        val latest = dao.getSet(setId) ?: error("No se encontró la serie.")
+        val session = dao.sessionForSet(setId) ?: error("No se encontró la sesión.")
+        require(session.status == WorkoutSessionEntity.STATUS_ACTIVE) { "El entrenamiento ya terminó." }
+        require(displayWeight == null || (displayWeight.isFinite() && displayWeight >= 0.0)) { "El peso del drop debe ser válido." }
+        require(repetitions == null || repetitions >= 0) { "Las repeticiones del drop deben ser válidas." }
+        val drops = latest.drops.toMutableList()
+        require(index in drops.indices) { "El drop ya no existe." }
+        val current = drops[index]
+        val kg = displayWeight?.let { if (normalizedUnit(unit) == "LB") it / KG_PER_LB else it }
+        drops[index] = current.copy(weightKg = kg ?: 0.0, repetitions = repetitions ?: 0)
+        dao.updateSet(latest.copy(dropsCsv = SetDrops.encode(drops)))
+    }
+
+    /** Marca o desmarca una bajada del dropset como completada. */
+    suspend fun setDropCompleted(setId: Long, index: Int, completed: Boolean, displayWeight: Double?, unit: String, repetitions: Int?) {
+        val latest = dao.getSet(setId) ?: error("No se encontró la serie.")
+        val session = dao.sessionForSet(setId) ?: error("No se encontró la sesión.")
+        require(session.status == WorkoutSessionEntity.STATUS_ACTIVE) { "El entrenamiento ya terminó." }
+        val drops = latest.drops.toMutableList()
+        require(index in drops.indices) { "El drop ya no existe." }
+        val current = drops[index]
+        val kg = displayWeight?.let { if (normalizedUnit(unit) == "LB") it / KG_PER_LB else it }
+        val nextReps = repetitions ?: current.repetitions
+        val nextWeight = kg ?: current.weightKg
+        if (completed) {
+            require(nextReps > 0) { "Añade las repeticiones antes de completar el drop." }
+        }
+        drops[index] = current.copy(weightKg = nextWeight, repetitions = nextReps, isCompleted = completed)
+        dao.updateSet(latest.copy(dropsCsv = SetDrops.encode(drops)))
+    }
+
     /** Elimina una bajada concreta de la serie. */
     suspend fun removeDrop(setId: Long, index: Int) {
         val latest = dao.getSet(setId) ?: error("No se encontró la serie.")

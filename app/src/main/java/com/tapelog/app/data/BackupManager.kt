@@ -492,16 +492,20 @@ class BackupManager(
     private fun isValidMuscleCsv(csv: String): Boolean =
         csv.isBlank() || csv.split(',').filter { it.isNotBlank() }.all { MuscleGroup.fromStorage(it) != null }
 
-    /** Valida el CSV de drops: pesoKg:repeticiones separados por punto y coma. */
+    /** Valida el CSV de drops: pesoKg:repeticiones[:completado] separados por punto y coma. */
     private fun isValidDropsCsv(csv: String): Boolean {
         if (csv.isBlank()) return true
-        if (csv.length > 600) return false
+        if (csv.length > 800) return false
         return csv.split(';').all { segment ->
             val parts = segment.trim().split(':')
-            if (parts.size != 2) return@all false
+            if (parts.size !in 2..3) return@all false
             val weight = parts[0].trim().toDoubleOrNull()
             val reps = parts[1].trim().toIntOrNull()
-            weight != null && weight.isFinite() && weight >= 0.0 && reps != null && reps in 1..10_000
+            val completedOk = when (parts.getOrNull(2)?.trim()) {
+                null, "", "0", "1", "true", "false" -> true
+                else -> false
+            }
+            weight != null && weight.isFinite() && weight >= 0.0 && reps != null && reps in 0..10_000 && completedOk
         }
     }
 

@@ -4,11 +4,20 @@ package com.tapelog.app.domain.model
  * Una bajada de peso/repeticiones dentro de una serie (dropset).
  *
  * El peso se guarda siempre en kilogramos, igual que en el resto del modelo.
- * La representación persistida es un CSV compacto `pesoKg:repeticiones;…`
- * para no añadir una tabla hija ni conversores globales de Room.
+ * La representación persistida es un CSV compacto `pesoKg:repeticiones:completado;…`
+ * (el flag de completado es opcional para compatibilidad con `pesoKg:repeticiones`).
  */
-data class SetDrop(val weightKg: Double, val repetitions: Int) {
+data class SetDrop(
+    val weightKg: Double,
+    val repetitions: Int,
+    val isCompleted: Boolean = false,
+) {
+    /** Volumen del drop (solo cuando está completado). */
     val volumeKg: Double
+        get() = if (isCompleted && weightKg.isFinite() && weightKg > 0.0 && repetitions > 0) weightKg * repetitions else 0.0
+
+    /** Volumen potencial, ignorando el estado de completado. */
+    val potentialVolumeKg: Double
         get() = if (weightKg.isFinite() && weightKg > 0.0 && repetitions > 0) weightKg * repetitions else 0.0
 }
 
@@ -20,16 +29,23 @@ object SetDrops {
         if (csv.isNullOrBlank()) return emptyList()
         return csv.split(SEPARATOR).mapNotNull { segment ->
             val parts = segment.trim().split(VALUE_SEPARATOR)
-            if (parts.size != 2) return@mapNotNull null
+            if (parts.size !in 2..3) return@mapNotNull null
             val weight = parts[0].trim().replace(',', '.').toDoubleOrNull() ?: return@mapNotNull null
             val reps = parts[1].trim().toIntOrNull() ?: return@mapNotNull null
+            val completed = when (parts.getOrNull(2)?.trim()) {
+                // Compatibilidad: drops antiguos (sin flag) se consideran completados.
+                null, "" -> true
+                "1", "true" -> true
+                "0", "false" -> false
+                else -> return@mapNotNull null
+            }
             if (!weight.isFinite() || weight < 0.0 || reps < 0) return@mapNotNull null
-            SetDrop(weight, reps)
+            SetDrop(weight, reps, completed)
         }
     }
 
     fun encode(drops: List<SetDrop>): String = drops.joinToString(SEPARATOR.toString()) { drop ->
-        "${formatKg(drop.weightKg)}$VALUE_SEPARATOR${drop.repetitions}"
+        "${formatKg(drop.weightKg)}$VALUE_SEPARATOR${drop.repetitions}$VALUE_SEPARATOR${if (drop.isCompleted) 1 else 0}"
     }
 
     fun totalVolumeKg(csv: String?): Double = parse(csv).sumOf { it.volumeKg }

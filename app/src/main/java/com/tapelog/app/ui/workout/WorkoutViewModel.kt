@@ -308,6 +308,16 @@ class WorkoutViewModel(
         refresh()
     }
 
+    fun updateDrop(set: WorkoutSetEntity, index: Int, displayWeight: Double?, unit: String, repetitions: Int?) = launchAction {
+        repository.updateDrop(set.id, index, displayWeight, unit, repetitions)
+        refresh()
+    }
+
+    fun setDropCompleted(set: WorkoutSetEntity, index: Int, completed: Boolean, displayWeight: Double?, unit: String, repetitions: Int?) = launchAction {
+        repository.setDropCompleted(set.id, index, completed, displayWeight, unit, repetitions)
+        refresh()
+    }
+
     fun removeDrop(set: WorkoutSetEntity, index: Int) = launchAction {
         repository.removeDrop(set.id, index)
         refresh()

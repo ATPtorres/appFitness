@@ -43,10 +43,16 @@ class RoutineInsightsTest {
 
     @Test
     fun dropsCsvRoundTripsAndComputesVolume() {
-        val csv = "60.0:8;50.0:10"
+        val csv = "60.0:8;50.0:10" // formato legado: se considera completado
         val drops = SetDrops.parse(csv)
         assertEquals(2, drops.size)
         assertEquals(980.0, SetDrops.totalVolumeKg(csv), 0.0001)
-        assertEquals("60:8;50:10", SetDrops.encode(drops))
+        assertEquals("60:8:1;50:10:1", SetDrops.encode(drops))
+
+        val withState = "60.0:8:1;50.0:10:0"
+        val parsed = SetDrops.parse(withState)
+        assertEquals(true, parsed[0].isCompleted)
+        assertEquals(false, parsed[1].isCompleted)
+        assertEquals(480.0, SetDrops.totalVolumeKg(withState), 0.0001) // solo el completado
     }
 }
