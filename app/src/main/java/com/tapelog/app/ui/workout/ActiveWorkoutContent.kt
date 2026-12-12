@@ -509,6 +509,7 @@ private fun WorkoutExerciseCard(
 ) {
     var menuOpen by remember(item.item.id) { mutableStateOf(false) }
     var showSettings by remember(item.item.id) { mutableStateOf(false) }
+    var showRestDialog by remember(item.item.id) { mutableStateOf(false) }
     var note by remember(item.item.id, item.item.notes) { mutableStateOf(item.item.notes) }
     val unit = item.unit
     val previous = item.previousSets.filter { it.isCompleted }.sortedBy { it.setNumber }
@@ -620,6 +621,11 @@ private fun WorkoutExerciseCard(
                     }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                         DropdownMenuItem(
+                            text = { Text("Tiempo de descanso") },
+                            leadingIcon = { Icon(Icons.Default.Timer, contentDescription = null) },
+                            onClick = { menuOpen = false; showRestDialog = true },
+                        )
+                        DropdownMenuItem(
                             text = { Text("Reemplazar ejercicio") },
                             leadingIcon = { Icon(Icons.Default.SwapHoriz, contentDescription = null) },
                             onClick = { menuOpen = false; onReplace() },
@@ -705,6 +711,17 @@ private fun WorkoutExerciseCard(
                 }
             }
         }
+    }
+
+    if (showRestDialog) {
+        RestTimeDialog(
+            currentSeconds = item.item.restSeconds,
+            onDismiss = { showRestDialog = false },
+            onConfirm = { seconds ->
+                onSetRest(seconds)
+                showRestDialog = false
+            },
+        )
     }
 }
 
@@ -1171,4 +1188,59 @@ private fun DropSetRow(
             },
         )
     }
+}
+
+@Composable
+private fun RestTimeDialog(
+    currentSeconds: Int,
+    onDismiss: () -> Unit,
+    onConfirm: (Int) -> Unit,
+) {
+    var minutes by remember(currentSeconds) { mutableStateOf((currentSeconds / 60).toString()) }
+    var seconds by remember(currentSeconds) { mutableStateOf((currentSeconds % 60).toString()) }
+    val total = ((minutes.toIntOrNull() ?: 0).coerceAtLeast(0) * 60) + ((seconds.toIntOrNull() ?: 0).coerceAtLeast(0))
+    val valid = total in 0..3600
+
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Tiempo de descanso") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Ajusta cuánto descansarás al terminar una serie de este ejercicio.", color = TapeTextMuted, fontSize = 12.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = minutes,
+                        onValueChange = { minutes = it.filter { ch -> ch.isDigit() }.take(2) },
+                        label = { Text("Minutos") },
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                    OutlinedTextField(
+                        value = seconds,
+                        onValueChange = { seconds = it.filter { ch -> ch.isDigit() }.take(2) },
+                        label = { Text("Segundos") },
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(60, 90, 120, 180).forEach { preset ->
+                        FilterChip(
+                            selected = total == preset,
+                            onClick = {
+                                minutes = (preset / 60).toString()
+                                seconds = (preset % 60).toString()
+                            },
+                            label = { Text("${preset / 60}m${if (preset % 60 == 0) "" else " ${preset % 60}s"}") },
+                        )
+                    }
+                }
+                Text("Total: ${total}s", color = TapeTextMuted, fontSize = 12.sp)
+            }
+        },
+        confirmButton = { TextButton(onClick = { if (valid) onConfirm(total) }, enabled = valid) { Text("Guardar") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
+    )
 }
