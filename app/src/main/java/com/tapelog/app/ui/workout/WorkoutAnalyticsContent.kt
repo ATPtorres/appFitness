@@ -26,6 +26,7 @@ import com.tapelog.app.data.local.WorkoutAnalyticsSetRow
 import com.tapelog.app.data.local.WorkoutSessionEntity
 import com.tapelog.app.domain.WorkoutAnalyticsCalculator
 import com.tapelog.app.domain.WorkoutAnalyticsPeriod
+import com.tapelog.app.domain.WeeklyMuscleSets
 import com.tapelog.app.ui.common.SectionCard
 import java.util.Locale
 import kotlin.math.max
@@ -113,28 +114,36 @@ fun WorkoutAnalyticsContent(
                                     .background(Color(muscle.muscle.color), RoundedCornerShape(8.dp))
                             )
                         }
-                        Text("${Format.num(muscle.volumeKg)} kg de volumen", color = TapeTextMuted)
                     }
                 }
             }
         }
-        SectionCard(title = "Volumen por grupo muscular") {
-            Text("Corresponde al periodo seleccionado. Incluye secundarios con peso 0.5.", color = TapeTextMuted)
-            val maxSets = max(1.0, summary.muscles.maxOfOrNull { it.weightedSets } ?: 1.0)
-            summary.muscles.forEach { muscle ->
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(top = 10.dp)) {
-                    Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                        Text(muscle.muscle.displayName)
-                        Text("${formatWeightedSets(muscle.weightedSets)} · ${muscle.sessions} sesiones")
+        SectionCard(title = "Frecuencia de entrenamiento semanal por grupo muscular") {
+            Text("Sesiones distintas de la semana actual (lunes a hoy) en las que se entrenó cada grupo muscular. No se muestra tonelaje.", color = TapeTextMuted)
+            val weeklyFrequency = summary.weeklyMuscleSets.filter { it.sessions > 0 }
+            if (weeklyFrequency.isEmpty()) {
+                Text("Aún no hay sesiones esta semana.", color = TapeTextMuted, modifier = Modifier.padding(top = 8.dp))
+            } else {
+                val maxSessions = max(1, weeklyFrequency.maxOf { it.sessions })
+                weeklyFrequency
+                    .sortedWith(
+                        compareByDescending<WeeklyMuscleSets> { it.sessions }
+                            .thenBy { it.muscle.displayName.lowercase(Locale.ROOT) }
+                    )
+                    .forEach { muscle ->
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(top = 10.dp)) {
+                            Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                                Text(muscle.muscle.displayName)
+                                Text(formatSessions(muscle.sessions))
+                            }
+                            Box(Modifier.fillMaxWidth().height(9.dp).background(androidx.compose.material3.MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(8.dp))) {
+                                Box(
+                                    Modifier.fillMaxWidth((muscle.sessions.toFloat() / maxSessions.toFloat()).coerceIn(0f, 1f)).height(9.dp)
+                                        .background(Color(muscle.muscle.color), RoundedCornerShape(8.dp))
+                                )
+                            }
+                        }
                     }
-                    Box(Modifier.fillMaxWidth().height(9.dp).background(androidx.compose.material3.MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(8.dp))) {
-                        Box(
-                            Modifier.fillMaxWidth((muscle.weightedSets / maxSets).toFloat().coerceIn(0f, 1f)).height(9.dp)
-                                .background(Color(muscle.muscle.color), RoundedCornerShape(8.dp))
-                        )
-                    }
-                    Text("${Format.num(muscle.volumeKg)} kg de volumen", color = TapeTextMuted)
-                }
             }
         }
         SectionCard(title = "Tendencia semanal") {
@@ -186,10 +195,20 @@ private fun Metric(label: String, value: String, modifier: Modifier = Modifier) 
     }
 }
 
+/**
+ * Formatea un recuento de series ponderadas: `3 series`, `1.5 series`, `1 serie`.
+ * Se redondea a un decimal porque los pesos fraccionarios (0.5) pueden producir medios puntos.
+ */
 private fun formatWeightedSets(value: Double): String {
-    val rounded = if (value % 1.0 == 0.0) value.toInt().toString() else String.format(java.util.Locale.US, "%.1f", value)
-    val label = if (value == 1.0) "serie" else "series"
-    return " "
+    val rounded = if (value % 1.0 == 0.0) value.toInt().toString() else String.format(Locale.US, "%.1f", value)
+    val label = if (rounded == "1") "serie" else "series"
+    return "$rounded $label"
+}
+
+/** Formatea un conteo de sesiones: `1 sesión`, `2 sesiones`, `0 sesiones`. */
+private fun formatSessions(value: Int): String {
+    val label = if (value == 1) "sesión" else "sesiones"
+    return "$value $label"
 }
 
 @Composable

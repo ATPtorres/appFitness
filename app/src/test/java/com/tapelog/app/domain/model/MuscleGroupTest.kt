@@ -9,11 +9,12 @@ class MuscleGroupTest {
 
     @Test
     fun catalogHasStableUniqueIdsAndVisibleNames() {
-        assertEquals(19, MuscleGroup.entries.size)
-        assertEquals(19, MuscleGroup.entries.map { it.name }.toSet().size)
-        assertEquals(19, MuscleGroup.entries.map { it.displayName }.toSet().size)
+        assertEquals(20, MuscleGroup.entries.size)
+        assertEquals(20, MuscleGroup.entries.map { it.name }.toSet().size)
+        assertEquals(20, MuscleGroup.entries.map { it.displayName }.toSet().size)
         assertEquals("CHEST", MuscleGroup.CHEST.name)
         assertEquals("Pecho", MuscleGroup.CHEST.displayName)
+        assertEquals("Abdomen", MuscleGroup.ABDOMEN.displayName)
     }
 
     @Test
@@ -23,6 +24,7 @@ class MuscleGroupTest {
         assertEquals(MuscleGroup.CHEST, MuscleGroup.fromStorage(" pecho "))
         assertEquals(MuscleGroup.TRICEPS, MuscleGroup.fromStorage("Tríceps"))
         assertEquals(MuscleGroup.QUADS, MuscleGroup.fromStorage("Piernas"))
+        assertEquals(MuscleGroup.ABDOMEN, MuscleGroup.fromStorage("Abdomen"))
         assertEquals(MuscleGroup.UPPER_BACK, MuscleGroup.fromStorage("Espalda alta"))
         assertNull(MuscleGroup.fromStorage(""))
         assertNull(MuscleGroup.fromStorage("grupo inventado"))

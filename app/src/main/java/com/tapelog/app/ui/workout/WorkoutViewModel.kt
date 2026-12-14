@@ -16,6 +16,7 @@ import com.tapelog.app.data.local.WorkoutSessionEntity
 import com.tapelog.app.data.local.WorkoutSetEntity
 import com.tapelog.app.domain.WorkoutReordering
 import com.tapelog.app.domain.WorkoutSummary
+import com.tapelog.app.domain.model.ExerciseCategory
 import com.tapelog.app.domain.model.MuscleGroup
 import com.tapelog.app.domain.model.WeightUnit
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -195,8 +196,9 @@ class WorkoutViewModel(
         secondaryMuscles: List<MuscleGroup> = emptyList(),
         notes: String = "",
         preferredUnit: String = _state.value.preferredUnit.name,
+        category: ExerciseCategory = ExerciseCategory.DEFAULT,
     ) = launchAction {
-        repository.createExercise(name, muscle, secondaryMuscles, notes, preferredUnit)
+        repository.createExercise(name, muscle, secondaryMuscles, notes, preferredUnit, category)
         refresh()
     }
 
@@ -206,8 +208,9 @@ class WorkoutViewModel(
         muscle: MuscleGroup,
         secondaryMuscles: List<MuscleGroup>,
         preferredUnit: String,
+        category: ExerciseCategory,
     ) = launchAction {
-        repository.updateExercise(exercise, name, muscle, secondaryMuscles, preferredUnit)
+        repository.updateExercise(exercise, name, muscle, secondaryMuscles, preferredUnit, category)
         refresh()
     }
 

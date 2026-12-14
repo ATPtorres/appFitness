@@ -13,14 +13,17 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
@@ -45,6 +48,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -287,7 +291,7 @@ fun WorkoutRoutinesScreen(
     }
 
     if (showCreateExercise) {
-        ExerciseEditorDialog(onDismiss = { showCreateExercise = false }, onSave = { name, muscle, secondary, unit -> viewModel.createExercise(name, muscle, secondary, preferredUnit = unit.name); showCreateExercise = false })
+        ExerciseEditorDialog(onDismiss = { showCreateExercise = false }, onSave = { name, muscle, secondary, unit, category -> viewModel.createExercise(name, muscle, secondary, preferredUnit = unit.name, category = category); showCreateExercise = false })
     }
 
     state.error?.let { error ->
@@ -358,38 +362,49 @@ private fun RoutineManageDialog(
         onDismissRequest = onDismiss,
         title = { Text(routine.routine.name) },
         text = {
+            // Reserva para la lista solo una parte de la pantalla. El resto (resumen y
+            // botones de acción) queda fuera del scroll para que nunca se salgan de la
+            // ventana del diálogo aunque la rutina tenga muchos ejercicios.
+            val listMaxHeight = LocalConfiguration.current.screenHeightDp.dp * 0.40f
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("${routine.exercises.size} ejercicios · ${routine.exercises.sumOf { it.targetSets }} series · ${RoutineDurationEstimator.format(RoutineDurationEstimator.estimateSeconds(routine.exercises))}", color = TapeTextMuted, fontSize = 12.sp)
                 if (routine.exercises.isEmpty()) {
                     Text("Esta rutina no tiene ejercicios todavía.", color = TapeTextMuted, fontSize = 12.sp)
                 } else {
-                    routine.exercises.sortedBy { it.orderIndex }.forEachIndexed { index, template ->
-                        val exName = exercises.firstOrNull { it.id == template.exerciseId }?.name ?: "Ejercicio"
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text("• $exName", fontSize = 13.sp)
-                                Text(if (template.isTimed) "${template.targetSets} × ${template.targetDurationSeconds ?: 0}s · ${template.restSeconds}s" else "${template.targetSets} × ${template.targetReps} · ${template.restSeconds}s", color = TapeTextMuted, fontSize = 11.sp)
-                            }
-                            Row {
-                                if (index < routine.exercises.size - 1) {
-                                    TextButton(onClick = { onToggleSuperset(template.id) }) { Text(if (template.supersetGroupId == null) "SS ↓" else "Quitar SS", fontSize = 10.sp) }
+                    Column(
+                        modifier = Modifier
+                            .heightIn(max = listMaxHeight)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        routine.exercises.sortedBy { it.orderIndex }.forEachIndexed { index, template ->
+                            val exName = exercises.firstOrNull { it.id == template.exerciseId }?.name ?: "Ejercicio"
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("• $exName", fontSize = 13.sp)
+                                    Text(if (template.isTimed) "${template.targetSets} × ${template.targetDurationSeconds ?: 0}s · ${template.restSeconds}s" else "${template.targetSets} × ${template.targetReps} · ${template.restSeconds}s", color = TapeTextMuted, fontSize = 11.sp)
                                 }
-                                IconButton(onClick = { onRemoveTemplate(template) }, modifier = Modifier.size(32.dp)) { Icon(Icons.Default.Delete, contentDescription = "Quitar", tint = TapeRed, modifier = Modifier.size(16.dp)) }
+                                Row {
+                                    if (index < routine.exercises.size - 1) {
+                                        TextButton(onClick = { onToggleSuperset(template.id) }) { Text(if (template.supersetGroupId == null) "SS ↓" else "Quitar SS", fontSize = 10.sp) }
+                                    }
+                                    IconButton(onClick = { onRemoveTemplate(template) }, modifier = Modifier.size(32.dp)) { Icon(Icons.Default.Delete, contentDescription = "Quitar", tint = TapeRed, modifier = Modifier.size(16.dp)) }
+                                }
                             }
                         }
                     }
                 }
                 Spacer(Modifier.height(4.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     OutlinedButton(onClick = onStart, modifier = Modifier.weight(1f)) { Text("Iniciar") }
                     OutlinedButton(onClick = onAddExercise, modifier = Modifier.weight(1f)) { Text("Añadir ej.") }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(onClick = onVolume) { Text("Volumen") }
-                    TextButton(onClick = onMove) { Text("Mover") }
-                    TextButton(onClick = onDuplicate) { Text("Duplicar") }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    TextButton(onClick = onVolume, modifier = Modifier.weight(1f)) { Text("Volumen") }
+                    TextButton(onClick = onMove, modifier = Modifier.weight(1f)) { Text("Mover") }
+                    TextButton(onClick = onDuplicate, modifier = Modifier.weight(1f)) { Text("Duplicar") }
                 }
-                TextButton(onClick = onDelete) { Text("Eliminar rutina", color = TapeRed) }
+                TextButton(onClick = onDelete, modifier = Modifier.fillMaxWidth()) { Text("Eliminar rutina", color = TapeRed) }
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Cerrar") } },

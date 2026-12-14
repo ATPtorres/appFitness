@@ -122,4 +122,38 @@ class BackupManifestTest {
         assertEquals(2.0, decoded.workoutSets.single().rir!!, 0.0001)
     }
 
+    @Test
+    fun versionNineBackupRoundTripsExerciseCategories() {
+        val original = BackupDto(
+            version = 9,
+            exportedAt = 123456L,
+            records = emptyList(),
+            photos = emptyList(),
+            exercises = listOf(
+                ExerciseDto(1L, "Press banca", "CHEST", createdAt = 50L, category = "GYM"),
+                ExerciseDto(2L, "Dominadas pronas", "UPPER_BACK", createdAt = 60L, category = "BODYWEIGHT"),
+            ),
+        )
+        val json = Json { ignoreUnknownKeys = true }
+        val decoded = json.decodeFromString(BackupDto.serializer(), json.encodeToString(BackupDto.serializer(), original))
+
+        assertEquals(9, decoded.version)
+        assertEquals(listOf("GYM", "BODYWEIGHT"), decoded.exercises.map { it.category })
+    }
+
+    @Test
+    fun legacyBackupWithoutCategoryFallsBackToGym() {
+        val json = Json { ignoreUnknownKeys = true }
+        val decoded = json.decodeFromString(
+            BackupDto.serializer(),
+            """
+            {"version":8,"exportedAt":1,"records":[],"photos":[],
+             "exercises":[{"id":1,"name":"Press banca","primaryMuscle":"CHEST","createdAt":50}]}
+            """.trimIndent(),
+        )
+
+        assertEquals(8, decoded.version)
+        assertEquals("GYM", decoded.exercises.single().category)
+    }
+
 }

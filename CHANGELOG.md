@@ -10,11 +10,21 @@ Todas las versiones notables de TapeLog. Formato basado en [Keep a Changelog](ht
 - **Duración estimada de rutina**: al crear/editar rutinas se muestra la duración total estimada (descansos configurados + 1 minuto base por serie de repeticiones, o duración objetivo en series por tiempo).
 - **Desglose de volumen muscular de rutina**: botón "Volumen muscular" en la creación/edición de rutinas y en el detalle de rutina, con contribución primaria y secundaria ponderada.
 - **Carpetas ilimitadas de rutinas**: crear, renombrar, eliminar y mover rutinas a carpetas (Torso/Pierna, Full Body, Push/Pull/Legs o personalizadas). Inicio agrupa las rutinas por carpeta; "Sin carpeta" para rutinas sueltas.
+- **Categoría por ejercicio** (`ExerciseCategory`): `GYM` (Gimnasio) o `BODYWEIGHT` (Calistenia / peso corporal). Se muestra en la lista de ejercicios y se elige al crear o editar.
+- **Grupo muscular `ABDOMEN`**: identificador estable para los ejercicios abdominales, con color propio y alias heredados (`abdomen`, `abdominales`, `abs`).
+- **Catálogo de fábrica de 103 ejercicios** (72 de gimnasio y 31 de calistenia) en 15 grupos musculares, con principal y secundarios: se siembra al arrancar solo si `workout_exercises` está vacía y no vuelve a sembrar aunque se archive todo.
+- **Diálogo de gestión de rutina**: la lista de ejercicios ahora es scrolleable con altura limitada; con muchas rutinas los botones **Volumen / Mover / Duplicar / Eliminar** se salían de la pantalla y quedaban inaccesibles. Siguen fijos debajo del listado.
+- Pruebas nuevas: `ExerciseCategoryTest`, `ExerciseCategoryMigrationTest`, `DefaultCatalogSeedTest` y respaldos v9.
 
 ### Cambiado
 - **Room 9 -> 10**: workout_exercises.secondaryMuscles, workout_sets.isFailure/dropsCsv, tabla outine_folders y workout_routines.folderId.
 - **Backup JSON v8**: incluye músculos secundarios, fallo/drops, carpetas y asignación de carpeta; acepta versiones 1-8.
+- **Room 10 -> 11**: `workout_exercises.category TEXT NOT NULL DEFAULT 'GYM'`; los ejercicios existentes quedan como `GYM` sin tocar el resto de sus datos.
+- **Backup JSON v9**: incluye la categoría del ejercicio; se aceptan versiones 1-9 (las anteriores reciben `GYM`).
 - La analítica muestra series ponderadas (principal 1.0 / secundario 0.5) y el volumen incluye drops.
+- **Series semanales por grupo muscular**: se eliminó el tonelaje de la tarjeta; ahora solo muestra series ponderadas (principal 1.0 / secundario 0.5, p. ej. Pecho 3, Tríceps 1.5).
+- **"Volumen por grupo muscular" → "Frecuencia de entrenamiento semanal por grupo muscular"**: cuenta las sesiones distintas de la semana (lunes–hoy) por grupo muscular y oculta por completo el tonelaje.
+- **Diálogo de gestión de rutina**: la lista de ejercicios ahora es scrolleable con altura limitada; con muchas rutinas los botones **Volumen / Mover / Duplicar / Eliminar** se salían de la pantalla y quedaban inaccesibles. Siguen fijos debajo del listado.
 - Pruebas nuevas: migración 9->10, ponderación de músculos secundarios, volumen con drops/fallo, duración estimada y parseo de drops.
 ## [1.3.0] – 2026-12-12
 

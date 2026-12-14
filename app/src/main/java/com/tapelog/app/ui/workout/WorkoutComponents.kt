@@ -64,6 +64,7 @@ import com.tapelog.app.core.TapeTextMuted
 import com.tapelog.app.data.local.ExerciseEntity
 import com.tapelog.app.data.local.WorkoutSetEntity
 import com.tapelog.app.domain.MuscleVolumeEntry
+import com.tapelog.app.domain.model.ExerciseCategory
 import com.tapelog.app.domain.model.MuscleGroup
 import com.tapelog.app.domain.model.WeightUnit
 import java.util.Locale
@@ -277,7 +278,7 @@ internal fun ExercisePickerDialog(
 internal fun ExerciseEditorDialog(
     existing: ExerciseEntity? = null,
     onDismiss: () -> Unit,
-    onSave: (String, MuscleGroup, List<MuscleGroup>, WeightUnit) -> Unit,
+    onSave: (String, MuscleGroup, List<MuscleGroup>, WeightUnit, ExerciseCategory) -> Unit,
 ) {
     var name by remember(existing?.id) { mutableStateOf(existing?.name.orEmpty()) }
     var muscle by remember(existing?.id) { mutableStateOf(existing?.muscleGroup) }
@@ -286,6 +287,9 @@ internal fun ExerciseEditorDialog(
     }
     var muscleMenu by remember { mutableStateOf(false) }
     var unit by remember(existing?.id) { mutableStateOf(existing?.unit ?: WeightUnit.KG) }
+    var category by remember(existing?.id) {
+        mutableStateOf(existing?.exerciseCategory ?: ExerciseCategory.DEFAULT)
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (existing == null) "Nuevo ejercicio" else "Editar ejercicio") },
@@ -347,11 +351,23 @@ internal fun ExerciseEditorDialog(
                         }
                     }
                 }
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Categoría", color = TapeTextMuted, fontSize = 12.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ExerciseCategory.entries.forEach { option ->
+                            FilterChip(
+                                selected = category == option,
+                                onClick = { category = option },
+                                label = { Text(option.displayName, fontSize = 12.sp) },
+                            )
+                        }
+                    }
+                }
             }
         },
         confirmButton = {
             TextButton(
-                onClick = { muscle?.let { onSave(name, it, secondary.toList(), unit) } },
+                onClick = { muscle?.let { onSave(name, it, secondary.toList(), unit, category) } },
                 enabled = name.isNotBlank() && muscle != null,
             ) { Text(if (existing == null) "Crear" else "Guardar") }
         },

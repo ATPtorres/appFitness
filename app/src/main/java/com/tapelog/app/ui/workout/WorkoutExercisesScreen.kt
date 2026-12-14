@@ -43,7 +43,7 @@ fun WorkoutExercisesScreen(
         ) {
             item {
                 SectionCard(title = "Catálogo") {
-                    Text("Crea ejercicios con músculo principal y secundarios. La unidad se guarda por ejercicio.", color = TapeTextMuted, fontSize = 12.sp)
+                    Text("Crea ejercicios con músculo principal, secundarios y categoría (Gimnasio o Calistenia). La unidad se guarda por ejercicio.", color = TapeTextMuted, fontSize = 12.sp)
                     OutlinedButton(onClick = { showCreate = true }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
                         Text("Crear ejercicio")
                     }
@@ -63,6 +63,7 @@ fun WorkoutExercisesScreen(
                                         append(exercise.muscleGroup.displayName)
                                         if (secondary.isNotBlank()) append(" · Sec: $secondary")
                                         append(" · ${exercise.unit.label}")
+                                        append(" · ${exercise.exerciseCategory.displayName}")
                                     },
                                     color = TapeTextMuted,
                                     fontSize = 12.sp,
@@ -82,8 +83,8 @@ fun WorkoutExercisesScreen(
     if (showCreate) {
         ExerciseEditorDialog(
             onDismiss = { showCreate = false },
-            onSave = { name, muscle, secondary, unit ->
-                viewModel.createExercise(name, muscle, secondary, preferredUnit = unit.name)
+            onSave = { name, muscle, secondary, unit, category ->
+                viewModel.createExercise(name, muscle, secondary, preferredUnit = unit.name, category = category)
                 showCreate = false
             },
         )
@@ -93,8 +94,8 @@ fun WorkoutExercisesScreen(
         ExerciseEditorDialog(
             existing = exercise,
             onDismiss = { editTarget = null },
-            onSave = { name, muscle, secondary, unit ->
-                viewModel.updateExercise(exercise, name, muscle, secondary, unit.name)
+            onSave = { name, muscle, secondary, unit, category ->
+                viewModel.updateExercise(exercise, name, muscle, secondary, unit.name, category)
                 editTarget = null
             },
         )

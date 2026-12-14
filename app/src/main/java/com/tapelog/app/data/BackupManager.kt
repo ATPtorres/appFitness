@@ -16,6 +16,7 @@ import com.tapelog.app.data.local.StrengthRecordDao
 import com.tapelog.app.data.local.StrengthRecordEntity
 import com.tapelog.app.domain.StrengthStats
 import com.tapelog.app.domain.calc.BodyComposition
+import com.tapelog.app.domain.model.ExerciseCategory
 import com.tapelog.app.domain.model.MuscleGroup
 import com.tapelog.app.domain.model.PhotoType
 import com.tapelog.app.domain.model.SetDrops
@@ -68,7 +69,7 @@ data class PhotoDto(
 data class StrengthRecordDto(val id: Long, val timestamp: Long, val squat1rmKg: Double? = null, val bench1rmKg: Double? = null, val deadlift1rmKg: Double? = null, val note: String = "")
 
 @Serializable
-data class ExerciseDto(val id: Long, val name: String, val primaryMuscle: String? = null, val notes: String = "", val isArchived: Boolean = false, val createdAt: Long, val preferredUnit: String = "KG", val secondaryMuscles: String = "")
+data class ExerciseDto(val id: Long, val name: String, val primaryMuscle: String? = null, val notes: String = "", val isArchived: Boolean = false, val createdAt: Long, val preferredUnit: String = "KG", val secondaryMuscles: String = "", val category: String = "GYM")
 
 @Serializable
 data class WorkoutSessionDto(val id: Long, val startedAt: Long, val endedAt: Long? = null, val status: String, val unit: String, val notes: String = "", val pausedAt: Long? = null, val totalPausedMillis: Long = 0, val restEndAt: Long? = null, val restRemainingMillis: Long? = null)
@@ -91,8 +92,8 @@ data class WorkoutRoutineExerciseDto(val id: Long, val routineId: Long, val exer
 
 @Serializable
 data class BackupDto(
-    /** Versión 8: carpetas de rutinas, músculos secundarios, fallo y dropsets. Se aceptan desde la versión 1. */
-    val version: Int = 8,
+    /** Versión 9: categoría por ejercicio (Gimnasio / Calistenia). Se aceptan desde la versión 1. */
+    val version: Int = 9,
     val exportedAt: Long,
     val records: List<RecordDto>,
     val photos: List<PhotoDto>,
@@ -142,7 +143,7 @@ class BackupManager(
                 PhotoDto(photo.recordId, photo.relativePath.substringAfterLast('/'), photo.createdAt, photo.photoType)
             },
             exercises = workoutRepository.allExercisesForBackup().map {
-                ExerciseDto(it.id, it.name, it.muscleGroup.name, it.notes, it.isArchived, it.createdAt, it.preferredUnit, it.secondaryMuscles)
+                ExerciseDto(it.id, it.name, it.muscleGroup.name, it.notes, it.isArchived, it.createdAt, it.preferredUnit, it.secondaryMuscles, it.exerciseCategory.name)
             },
             workoutSessions = workoutRepository.allSessionsForBackup().map {
                 WorkoutSessionDto(it.id, it.startedAt, it.endedAt, it.status, it.unit, it.notes, it.pausedAt, it.totalPausedMillis, it.restEndAt, it.restRemainingMillis)
@@ -229,7 +230,7 @@ class BackupManager(
         }
         require(manifest.size() > 0) { "El archivo no contiene backup.json." }
         val dto = json.decodeFromString(BackupDto.serializer(), manifest.toByteArray().decodeToString())
-        require(dto.version in 1..8) { "Versión de respaldo no compatible: ${dto.version}." }
+        require(dto.version in 1..9) { "Versión de respaldo no compatible: ${dto.version}." }
         require(dto.records.size <= 2000) { "Demasiados registros." }
         require(dto.photos.size <= 2000) { "Demasiadas fotografías." }
         val ids = dto.records.map { it.id }
@@ -348,6 +349,11 @@ class BackupManager(
                                 legacyExerciseUnits[it.id] ?: "KG"
                             },
                             secondaryMuscles = MuscleGroup.toCsv(MuscleGroup.fromCsv(it.secondaryMuscles)),
+                            category = if (dto.version >= 9) {
+                                ExerciseCategory.fromLegacy(it.category).name
+                            } else {
+                                ExerciseCategory.DEFAULT.name
+                            },
                         )
                     },
                     sessions = dto.workoutSessions.map {

@@ -9,7 +9,9 @@ import com.tapelog.app.data.local.WorkoutExerciseEntity
 import com.tapelog.app.data.local.WorkoutExerciseWithDetails
 import com.tapelog.app.data.local.WorkoutSessionEntity
 import com.tapelog.app.data.local.WorkoutSetEntity
+import com.tapelog.app.domain.DEFAULT_EXERCISES
 import com.tapelog.app.domain.WorkoutSummary
+import com.tapelog.app.domain.model.ExerciseCategory
 import com.tapelog.app.domain.model.MuscleGroup
 import com.tapelog.app.domain.model.SetDrop
 import com.tapelog.app.domain.model.SetDrops
@@ -30,6 +32,7 @@ class WorkoutRepository(
         secondaryMuscles: List<MuscleGroup> = emptyList(),
         notes: String = "",
         preferredUnit: String = "KG",
+        category: ExerciseCategory = ExerciseCategory.DEFAULT,
     ): Long {
         val cleanName = name.trim()
         require(cleanName.isNotEmpty()) { "Escribe el nombre del ejercicio." }
@@ -41,17 +44,19 @@ class WorkoutRepository(
                 notes = notes.trim(),
                 preferredUnit = normalizedUnit(preferredUnit),
                 secondaryMuscles = MuscleGroup.toCsv(secondaryMuscles.filter { it != primaryMuscle }),
+                category = category.name,
             )
         )
     }
 
-    /** Actualiza nombre, músculos y unidad sin perder el historial asociado al ejercicio. */
+    /** Actualiza nombre, músculos, categoría y unidad sin perder el historial asociado al ejercicio. */
     suspend fun updateExercise(
         exercise: ExerciseEntity,
         name: String,
         primaryMuscle: MuscleGroup,
         secondaryMuscles: List<MuscleGroup>,
         preferredUnit: String,
+        category: ExerciseCategory,
     ) {
         val cleanName = name.trim()
         require(cleanName.isNotEmpty()) { "Escribe el nombre del ejercicio." }
@@ -62,12 +67,36 @@ class WorkoutRepository(
                 primaryMuscle = primaryMuscle.name,
                 secondaryMuscles = MuscleGroup.toCsv(secondaryMuscles.filter { it != primaryMuscle }),
                 preferredUnit = normalizedUnit(preferredUnit),
+                category = category.name,
             )
         )
     }
 
     suspend fun archiveExercise(exercise: ExerciseEntity) {
         dao.updateExercise(exercise.copy(isArchived = true))
+    }
+
+    /**
+     * Carga el catálogo de fábrica ([DEFAULT_EXERCISES]) solo si la tabla está vacía.
+     *
+     * Se llama al arrancar. La comprobación usa [WorkoutDao.allExercises], que **sí** incluye
+     * los archivados: si el usuario archivó todo su catálogo no se vuelve a sembrar.
+     * Es idempotente: una segunda llamada sobre una tabla no vacía no inserta nada.
+     */
+    suspend fun ensureDefaultCatalog() {
+        if (dao.allExercises().isNotEmpty()) return
+        database.withTransaction {
+            DEFAULT_EXERCISES.forEach { seed ->
+                dao.insertExercise(
+                    ExerciseEntity(
+                        name = seed.name,
+                        primaryMuscle = seed.primary.name,
+                        secondaryMuscles = MuscleGroup.toCsv(seed.secondary),
+                        category = seed.category.name,
+                    ),
+                )
+            }
+        }
     }
 
     suspend fun startSession(unit: String): Long = database.withTransaction {

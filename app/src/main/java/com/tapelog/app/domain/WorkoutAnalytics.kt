@@ -33,6 +33,8 @@ data class WeeklyMuscleSets(
     val effectiveSets: Int,
     val weightedSets: Double,
     val volumeKg: Double,
+    /** Sesiones distintas de la semana en las que este grupo muscular fue principal o secundario. */
+    val sessions: Int,
 )
 
 data class WeeklyWorkoutTrend(
@@ -153,6 +155,7 @@ object WorkoutAnalyticsCalculator {
                 effectiveSets = entry.primarySets,
                 weightedSets = entry.weightedSets,
                 volumeKg = entry.volumeKg,
+                sessions = entry.sessions,
             )
         }
 

@@ -11,6 +11,10 @@ import com.tapelog.app.data.RestTimerNotifications
 import com.tapelog.app.data.WorkoutRepository
 import com.tapelog.app.data.WorkoutRoutineRepository
 import com.tapelog.app.data.local.TapelogDatabase
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 /** Contenedor de dependencias mínimo, sin inyección externa (app personal offline). */
 class AppContainer(context: Application) {
@@ -22,6 +26,15 @@ class AppContainer(context: Application) {
     val workoutRepository = WorkoutRepository(db.workoutDao(), db, context)
     val workoutRoutineRepository = WorkoutRoutineRepository(db.workoutRoutineDao(), db.workoutDao(), db)
     val backupManager = BackupManager(db.recordDao(), photoManager, workoutRepository, workoutRoutineRepository, db.strengthRecordDao(), context)
+
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    init {
+        // Siembra el catálogo de fábrica solo si la tabla de ejercicios está vacía.
+        // runCatching evita un bucle de crash: si la siembra falla, la app sigue sin
+        // catálogo (la transacción revierte) en vez de no arrancar nunca.
+        appScope.launch { runCatching { workoutRepository.ensureDefaultCatalog() } }
+    }
 }
 
 class TapelogApp : Application() {

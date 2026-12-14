@@ -113,8 +113,8 @@ fun ActiveWorkoutScreen(
     if (showCreateExercise) {
         ExerciseEditorDialog(
             onDismiss = { showCreateExercise = false },
-            onSave = { name, muscle, secondary, unit ->
-                viewModel.createExercise(name, muscle, secondary, preferredUnit = unit.name)
+            onSave = { name, muscle, secondary, unit, category ->
+                viewModel.createExercise(name, muscle, secondary, preferredUnit = unit.name, category = category)
                 showCreateExercise = false
             },
         )

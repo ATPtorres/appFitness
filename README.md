@@ -81,7 +81,11 @@ privado de la aplicación.
 - Resumen superior con valor actual, inicial, diferencia absoluta y % de cambio.
 - Los básicos se leen de Strength Records; las métricas corporales, de Body Records.
 - **Series semanales por grupo muscular**: series efectivas de la semana actual
-  (lunes–hoy), agrupadas por el músculo primario del ejercicio, con nombre y color.
+  (lunes–hoy) con ponderación fraccional (principal 1.0, secundarios 0.5), con nombre y
+  color por grupo muscular y **sin tonelaje**.
+- **Frecuencia de entrenamiento semanal por grupo muscular**: sesiones distintas de la
+  semana en las que se entrenó cada grupo muscular, para detectar prioridades y descuidos.
+  No muestra tonelaje, solo el conteo de sesiones.
 
 ### 3.6 Comparación automática de fotos
 - Filtro por tipo: todas, frente, perfil o espalda.
@@ -154,18 +158,31 @@ Identificadores estables (se guardan tal cual en la base de datos) y nombres vis
 | ID | Nombre | ID | Nombre |
 |---|---|---|---|
 | `CHEST` | Pecho | `LOWER_BACK` | Espalda baja |
-| `LATS` | Dorsal | `QUADS` | Cuádriceps |
-| `UPPER_BACK` | Espalda alta | `HAMSTRINGS` | Isquiotibiales |
-| `TRAPS` | Trapecio | `GLUTES` | Glúteos |
-| `LATERAL_DELTS` | Hombro lateral | `CALVES` | Gemelos |
-| `REAR_DELTS` | Hombro posterior | `SOLEUS` | Sóleo |
-| `FRONT_DELTS` | Hombro anterior | `ADDUCTORS` | Aductores |
-| `TRICEPS` | Tríceps | `ABDUCTORS` | Abductores |
-| `BICEPS` | Bíceps | `FOREARMS` | Antebrazo |
-| `NECK` | Cuello | | |
+| `LATS` | Dorsal | `ABDOMEN` | Abdomen |
+| `UPPER_BACK` | Espalda alta | `QUADS` | Cuádriceps |
+| `TRAPS` | Trapecio | `HAMSTRINGS` | Isquiotibiales |
+| `LATERAL_DELTS` | Hombro lateral | `GLUTES` | Glúteos |
+| `REAR_DELTS` | Hombro posterior | `CALVES` | Gemelos |
+| `FRONT_DELTS` | Hombro anterior | `SOLEUS` | Sóleo |
+| `TRICEPS` | Tríceps | `ADDUCTORS` | Aductores |
+| `BICEPS` | Bíceps | `ABDUCTORS` | Abductores |
+| `NECK` | Cuello | `FOREARMS` | Antebrazo |
 
 Cada grupo tiene además un color estable para gráficos. Los ejercicios creados antes de la
-versión 7 reciben `UPPER_BACK` por defecto al migrar, sin pérdida de datos.
+versión 7 reciben `UPPER_BACK` por defecto al migrar, sin pérdida de datos. `ABDOMEN` se añadió
+en la versión 11 junto a la categoría de ejercicio.
+
+### 3.12 Categorías y catálogo de ejercicios
+
+- Cada ejercicio tiene una **categoría**: `GYM` (Gimnasio) o `BODYWEIGHT` (Calistenia / peso
+  corporal). Se muestra en la lista de ejercicios y se elige al crear o editar, con chips.
+- **Catálogo de fábrica**: al arrancar, si la tabla `workout_exercises` está vacía se siembran
+  **103 ejercicios** (72 de gimnasio y 31 de calistenia) cubriendo 15 grupos musculares con su
+  músculo principal y sus secundarios. No se vuelve a sembrar aunque se archiven todos.
+- La migración **10 → 11** añade `workout_exercises.category TEXT NOT NULL DEFAULT 'GYM'`;
+  los ejercicios existentes quedan como `GYM` sin tocar sus datos.
+- **Respaldo v9**: incluye la categoría. Se siguen aceptando respaldos v1 a v8, que reciben
+  `GYM` por defecto.
 
 ## 4. Cálculos y reglas
 

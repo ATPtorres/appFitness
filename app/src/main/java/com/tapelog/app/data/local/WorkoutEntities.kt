@@ -7,6 +7,7 @@ import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import androidx.room.Relation
+import com.tapelog.app.domain.model.ExerciseCategory
 import com.tapelog.app.domain.model.MuscleGroup
 import com.tapelog.app.domain.model.SetDrop
 import com.tapelog.app.domain.model.SetDrops
@@ -28,10 +29,13 @@ data class ExerciseEntity(
     @ColumnInfo(defaultValue = "'KG'") val preferredUnit: String = "KG",
     /** Identificadores de músculos secundarios separados por comas. */
     @ColumnInfo(defaultValue = "''") val secondaryMuscles: String = "",
+    /** Identificador estable de [ExerciseCategory]; obligatorio desde la versión 11. */
+    @ColumnInfo(defaultValue = "'GYM'") val category: String = ExerciseCategory.DEFAULT.name,
 ) {
     /** Vista tipada del grupo muscular almacenado. */
     val muscleGroup: MuscleGroup get() = MuscleGroup.fromLegacy(primaryMuscle)
     val secondaryMuscleGroups: List<MuscleGroup> get() = MuscleGroup.fromCsv(secondaryMuscles)
+    val exerciseCategory: ExerciseCategory get() = ExerciseCategory.fromLegacy(category)
     val unit: WeightUnit get() = if (preferredUnit == "LB") WeightUnit.LB else WeightUnit.KG
 }
 
