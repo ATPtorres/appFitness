@@ -4,33 +4,49 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.tapelog.app.core.Format
+import com.tapelog.app.core.TapeElevated
+import com.tapelog.app.core.TapeOnYellow
+import com.tapelog.app.core.TapeSurface
+import com.tapelog.app.core.TapeText
 import com.tapelog.app.core.TapeTextMuted
+import com.tapelog.app.core.TapeTextSecondary
+import com.tapelog.app.core.TapeType
+import com.tapelog.app.core.TapeYellow
 import com.tapelog.app.data.local.WorkoutAnalyticsSetRow
 import com.tapelog.app.data.local.WorkoutSessionEntity
 import com.tapelog.app.domain.WorkoutAnalyticsCalculator
 import com.tapelog.app.domain.WorkoutAnalyticsPeriod
 import com.tapelog.app.domain.WeeklyMuscleSets
 import com.tapelog.app.ui.common.SectionCard
+import com.tapelog.app.ui.common.TapeChip
+import com.tapelog.app.ui.common.TapeProgressBar
+import java.time.LocalDate
 import java.util.Locale
 import kotlin.math.max
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun WorkoutAnalyticsContent(
     rows: List<WorkoutAnalyticsSetRow>,
@@ -52,77 +68,91 @@ fun WorkoutAnalyticsContent(
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SectionCard(title = "Consistencia") {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 Metric("Racha actual", "${calendar.currentStreakDays} días", Modifier.weight(1f))
                 Metric("Mejor racha", "${calendar.bestStreakDays} días", Modifier.weight(1f))
             }
-            Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 Metric("Esta semana", "${calendar.currentWeekSessions} sesiones", Modifier.weight(1f))
                 Metric("Últimos 7 días", "${calendar.sessionsLast7Days} sesiones", Modifier.weight(1f))
             }
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(8.dp))
             Metric("Días entrenados (30d)", "${calendar.trainedDaysLast30} días", Modifier.fillMaxWidth())
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(12.dp))
             TrainingCalendarGrid(calendar.recentDays)
-            Text("Últimas 4 semanas. Verde = entrenaste ese día.", color = TapeTextMuted)
+            Spacer(Modifier.height(8.dp))
+            Text("Últimas 4 semanas. Verde = entrenaste ese día.", color = TapeTextMuted, style = TapeType.Caption)
         }
         SectionCard(title = "Periodo de análisis") {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 WorkoutAnalyticsPeriod.entries.forEach { option ->
-                    FilterChip(selected = period == option, onClick = { period = option }, label = { Text(option.label) })
+                    TapeChip(
+                        label = option.label,
+                        selected = period == option,
+                        onClick = { period = option },
+                    )
                 }
             }
         }
         if (!summary.hasData) {
             SectionCard(title = "Aún no hay estadísticas") {
-                Text("Completa entrenamientos y registra series efectivas para empezar a ver tu volumen, frecuencia y evolución.", color = TapeTextMuted)
+                Text(
+                    "Completa entrenamientos y registra series efectivas para empezar a ver tu volumen, frecuencia y evolución.",
+                    color = TapeTextMuted,
+                    style = TapeType.Body,
+                )
             }
             return@Column
         }
         SectionCard(title = "Resumen del periodo") {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 Metric("Sesiones", summary.sessions.toString(), Modifier.weight(1f))
                 Metric("Series efectivas", summary.effectiveSets.toString(), Modifier.weight(1f))
             }
-            Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 Metric("Volumen total", "${Format.num(summary.volumeKg)} kg", Modifier.weight(1f))
                 Metric("Duración media", summary.averageDurationMinutes?.let { "${it.toInt()} min" } ?: "—", Modifier.weight(1f))
             }
             summary.averageRir?.let { rir ->
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(8.dp))
                 Metric("RIR medio", Format.num(rir), Modifier.fillMaxWidth())
             }
-            Text("Volumen = peso × repeticiones. Solo se cuentan series efectivas completadas.", color = TapeTextMuted)
+            Spacer(Modifier.height(10.dp))
+            Text("Volumen = peso × repeticiones. Solo se cuentan series efectivas completadas.", color = TapeTextMuted, style = TapeType.Caption)
         }
         SectionCard(title = "Series semanales por grupo muscular") {
-            Text("Semana actual, de lunes a hoy. Principal = 1 serie; secundario = 0.5 series.", color = TapeTextMuted)
+            Text("Semana actual, de lunes a hoy. Principal = 1 serie; secundario = 0.5 series.", color = TapeTextMuted, style = TapeType.Caption)
             if (summary.weeklyMuscleSets.isEmpty()) {
-                Text("Aún no hay series efectivas esta semana.", color = TapeTextMuted, modifier = Modifier.padding(top = 8.dp))
+                Text("Aún no hay series efectivas esta semana.", color = TapeTextMuted, style = TapeType.Body, modifier = Modifier.padding(top = 8.dp))
             } else {
                 val maxWeeklySets = max(1.0, summary.weeklyMuscleSets.maxOf { it.weightedSets })
                 summary.weeklyMuscleSets.forEach { muscle ->
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(top = 10.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.padding(top = 10.dp)) {
                         Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                            Text(muscle.muscle.displayName)
-                            Text(formatWeightedSets(muscle.weightedSets))
+                            Text(muscle.muscle.displayName, color = TapeText, style = TapeType.Body)
+                            Text(formatWeightedSets(muscle.weightedSets), color = TapeTextSecondary, style = TapeType.Numeric)
                         }
-                        Box(Modifier.fillMaxWidth().height(9.dp).background(androidx.compose.material3.MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(8.dp))) {
-                            Box(
-                                Modifier.fillMaxWidth((muscle.weightedSets / maxWeeklySets).toFloat().coerceIn(0f, 1f)).height(9.dp)
-                                    .background(Color(muscle.muscle.color), RoundedCornerShape(8.dp))
-                            )
-                        }
+                        TapeProgressBar(
+                            progress = (muscle.weightedSets / maxWeeklySets).toFloat(),
+                            color = TapeYellow,
+                            trackColor = TapeElevated,
+                            height = 8.dp,
+                        )
                     }
                 }
             }
         }
         SectionCard(title = "Frecuencia de entrenamiento semanal por grupo muscular") {
-            Text("Sesiones distintas de la semana actual (lunes a hoy) en las que se entrenó cada grupo muscular. No se muestra tonelaje.", color = TapeTextMuted)
+            Text(
+                "Sesiones distintas de la semana actual (lunes a hoy) en las que se entrenó cada grupo muscular. No se muestra tonelaje.",
+                color = TapeTextMuted,
+                style = TapeType.Caption,
+            )
             val weeklyFrequency = summary.weeklyMuscleSets.filter { it.sessions > 0 }
             if (weeklyFrequency.isEmpty()) {
-                Text("Aún no hay sesiones esta semana.", color = TapeTextMuted, modifier = Modifier.padding(top = 8.dp))
+                Text("Aún no hay sesiones esta semana.", color = TapeTextMuted, style = TapeType.Body, modifier = Modifier.padding(top = 8.dp))
             } else {
                 val maxSessions = max(1, weeklyFrequency.maxOf { it.sessions })
                 weeklyFrequency
@@ -131,55 +161,68 @@ fun WorkoutAnalyticsContent(
                             .thenBy { it.muscle.displayName.lowercase(Locale.ROOT) }
                     )
                     .forEach { muscle ->
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(top = 10.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.padding(top = 10.dp)) {
                             Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                                Text(muscle.muscle.displayName)
-                                Text(formatSessions(muscle.sessions))
+                                Text(muscle.muscle.displayName, color = TapeText, style = TapeType.Body)
+                                Text(formatSessions(muscle.sessions), color = TapeTextSecondary, style = TapeType.Numeric)
                             }
-                            Box(Modifier.fillMaxWidth().height(9.dp).background(androidx.compose.material3.MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(8.dp))) {
-                                Box(
-                                    Modifier.fillMaxWidth((muscle.sessions.toFloat() / maxSessions.toFloat()).coerceIn(0f, 1f)).height(9.dp)
-                                        .background(Color(muscle.muscle.color), RoundedCornerShape(8.dp))
-                                )
-                            }
+                            TapeProgressBar(
+                                progress = muscle.sessions.toFloat() / maxSessions.toFloat(),
+                                color = TapeYellow,
+                                trackColor = TapeElevated,
+                                height = 8.dp,
+                            )
                         }
                     }
             }
         }
         SectionCard(title = "Tendencia semanal") {
             if (summary.weeklyTrend.isEmpty()) {
-                Text("No hay suficientes series registradas en este periodo.", color = TapeTextMuted)
+                Text("No hay suficientes series registradas en este periodo.", color = TapeTextMuted, style = TapeType.Body)
             } else {
                 val maxVolume = max(1.0, summary.weeklyTrend.maxOf { it.volumeKg })
                 summary.weeklyTrend.forEach { week ->
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(top = 8.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.padding(top = 10.dp)) {
                         Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                            Text("Semana del ${week.label}")
-                            Text("${week.effectiveSets} series")
+                            Text("Semana del ${week.label}", color = TapeText, style = TapeType.Body)
+                            Text("${week.effectiveSets} series", color = TapeTextSecondary, style = TapeType.Numeric)
                         }
-                        Box(Modifier.fillMaxWidth().height(9.dp).background(androidx.compose.material3.MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(8.dp))) {
-                            Box(
-                                Modifier.fillMaxWidth((week.volumeKg / maxVolume).toFloat().coerceIn(0f, 1f)).height(9.dp)
-                                    .background(androidx.compose.material3.MaterialTheme.colorScheme.secondary, RoundedCornerShape(8.dp))
-                            )
-                        }
-                        Text("${Format.num(week.volumeKg)} kg", color = TapeTextMuted)
+                        TapeProgressBar(
+                            progress = (week.volumeKg / maxVolume).toFloat(),
+                            color = TapeYellow,
+                            trackColor = TapeElevated,
+                            height = 8.dp,
+                        )
+                        Text("${Format.num(week.volumeKg)} kg", color = TapeTextMuted, style = TapeType.Caption)
                     }
                 }
             }
         }
         SectionCard(title = "Mejores marcas estimadas") {
-            Text("Estimación Epley: peso × (1 + repeticiones / 30). No sustituye una prueba real de 1RM.", color = TapeTextMuted)
+            Text(
+                "Estimación Epley: peso × (1 + repeticiones / 30). No sustituye una prueba real de 1RM.",
+                color = TapeTextMuted,
+                style = TapeType.Caption,
+            )
             if (summary.strengthBests.isEmpty()) {
-                Text("Registra peso y repeticiones para calcular marcas estimadas.", color = TapeTextMuted)
+                Text(
+                    "Registra peso y repeticiones para calcular marcas estimadas.",
+                    color = TapeTextMuted,
+                    style = TapeType.Body,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
             } else {
                 summary.strengthBests.forEach { best ->
-                    Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth().padding(top = 9.dp)) {
-                        Column(Modifier.weight(1f)) {
-                            Text(best.exerciseName)
-                            Text("${Format.num(best.weightKg)} kg × ${best.repetitions}", color = TapeTextMuted)
+                    Row(
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                    ) {
+                        Column(Modifier.weight(1f).padding(end = 10.dp)) {
+                            Text(best.exerciseName, color = TapeText, style = TapeType.ItemTitle)
+                            Text("${Format.num(best.weightKg)} kg × ${best.repetitions}", color = TapeTextMuted, style = TapeType.Caption)
                         }
-                        Text("${Format.num(best.estimatedOneRmKg)} kg")
+                        Text("${Format.num(best.estimatedOneRmKg)} kg", color = TapeYellow, style = TapeType.MetricSmall)
                     }
                 }
             }
@@ -189,9 +232,15 @@ fun WorkoutAnalyticsContent(
 
 @Composable
 private fun Metric(label: String, value: String, modifier: Modifier = Modifier) {
-    Column(modifier = modifier) {
-        Text(value, style = androidx.compose.material3.MaterialTheme.typography.titleLarge)
-        Text(label, color = TapeTextMuted, style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(TapeSurface)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+    ) {
+        Text(value, style = TapeType.Metric, color = TapeText)
+        Spacer(Modifier.height(2.dp))
+        Text(label, color = TapeTextMuted, style = TapeType.Caption)
     }
 }
 
@@ -215,26 +264,50 @@ private fun formatSessions(value: Int): String {
 private fun TrainingCalendarGrid(days: List<com.tapelog.app.domain.TrainingCalendarDay>) {
     val rows = days.chunked(7)
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
             listOf("L", "M", "X", "J", "V", "S", "D").forEach {
-                Box(modifier = Modifier.weight(1f), contentAlignment = androidx.compose.ui.Alignment.Center) {
-                    Text(it, color = TapeTextMuted)
+                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    Text(it, color = TapeTextMuted, style = TapeType.CaptionStrong)
                 }
             }
         }
         rows.forEach { week ->
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
                 week.forEach { day ->
                     val trained = day.sessions > 0
-                    val color = if (trained) Color(0xFF4CAF50) else androidx.compose.material3.MaterialTheme.colorScheme.surfaceVariant
+                    val cellColor = if (trained) TapeYellow else TapeElevated
+                    val contentColor = if (trained) TapeOnYellow else TapeTextSecondary
+                    val dayNumber = LocalDate.ofEpochDay(day.dateEpochDay).dayOfMonth.toString()
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .height(22.dp)
-                            .background(color, RoundedCornerShape(5.dp)),
-                        contentAlignment = androidx.compose.ui.Alignment.Center,
+                            .height(40.dp)
+                            .clip(RoundedCornerShape(9.dp))
+                            .background(cellColor),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        if (day.sessions > 1) Text(day.sessions.toString(), color = Color.White)
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                dayNumber,
+                                color = contentColor,
+                                style = TextStyle(
+                                    fontSize = 11.sp,
+                                    lineHeight = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                ),
+                            )
+                            if (day.sessions > 1) {
+                                Text(
+                                    day.sessions.toString(),
+                                    color = contentColor,
+                                    style = TextStyle(
+                                        fontSize = 9.sp,
+                                        lineHeight = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    ),
+                                )
+                            }
+                        }
                     }
                 }
                 repeat((7 - week.size).coerceAtLeast(0)) {

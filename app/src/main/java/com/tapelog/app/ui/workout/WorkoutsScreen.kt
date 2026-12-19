@@ -19,7 +19,6 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
@@ -41,19 +40,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.tapelog.app.core.Format
-import com.tapelog.app.core.TapeBlue
+import com.tapelog.app.core.TapeCard
+import com.tapelog.app.core.TapeElevated
 import com.tapelog.app.core.TapeGreen
 import com.tapelog.app.core.TapeOutline
-import com.tapelog.app.core.TapeSurface
-import com.tapelog.app.core.TapeSurfaceVariant
 import com.tapelog.app.core.TapeText
-import com.tapelog.app.core.TapeTextMuted
+import com.tapelog.app.core.TapeTextSecondary
+import com.tapelog.app.core.TapeType
 import com.tapelog.app.core.TapeYellow
+import com.tapelog.app.ui.common.PrimaryButton
 import com.tapelog.app.ui.common.ScreenScaffold
 
 private data class WorkoutModule(
@@ -87,24 +85,25 @@ fun WorkoutsScreen(
             tint = if (hasActive) TapeGreen else TapeYellow,
             onClick = onOpenActive,
         ),
-        WorkoutModule("Rutinas", "Plantillas y carpetas", Icons.AutoMirrored.Filled.List, TapeBlue, onOpenRoutines),
+        WorkoutModule("Rutinas", "Plantillas y carpetas", Icons.AutoMirrored.Filled.List, TapeYellow, onOpenRoutines),
         WorkoutModule("Ejercicios", "Catálogo y músculos", Icons.Default.FitnessCenter, TapeYellow, onOpenExercises),
-        WorkoutModule("Historial", "Sesiones recientes", Icons.Default.History, TapeTextMuted, onOpenHistory),
-        WorkoutModule("Estadísticas", "Volumen y marcas", Icons.Default.BarChart, TapeGreen, onOpenStats),
+        WorkoutModule("Historial", "Sesiones recientes", Icons.Default.History, TapeTextSecondary, onOpenHistory),
+        WorkoutModule("Estadísticas", "Volumen y marcas", Icons.Default.BarChart, TapeYellow, onOpenStats),
     )
 
     ScreenScaffold(title = "Entrenos") { padding ->
         LazyVerticalGrid(
             columns = GridCells.Fixed(2),
             modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 28.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 28.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Column(Modifier.padding(bottom = 4.dp)) {
-                    Text("Todo tu entrenamiento", color = TapeText, fontSize = 14.sp)
-                    Text("Elige un bloque para abrir su pantalla.", color = TapeTextMuted, fontSize = 12.sp)
+                    Text("Todo tu entrenamiento", style = TapeType.BodyStrong, color = TapeText)
+                    Spacer(Modifier.height(2.dp))
+                    Text("Elige un bloque para abrir su pantalla.", style = TapeType.Caption, color = TapeTextSecondary)
                 }
             }
 
@@ -113,6 +112,17 @@ fun WorkoutsScreen(
                     ActiveWorkoutBanner(
                         startedAt = session.startedAt,
                         onContinue = onOpenActive,
+                    )
+                }
+            }
+
+            if (!hasActive) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    PrimaryButton(
+                        text = "Empezar sesión",
+                        onClick = onOpenActive,
+                        icon = Icons.Default.PlayArrow,
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
             }
@@ -128,21 +138,23 @@ fun WorkoutsScreen(
 private fun ActiveWorkoutBanner(startedAt: Long, onContinue: () -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onContinue),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF1C2612)),
+        colors = CardDefaults.cardColors(containerColor = TapeCard),
         shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.dp, TapeGreen.copy(alpha = 0.65f)),
+        border = BorderStroke(1.dp, TapeGreen.copy(alpha = 0.45f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(
-                Modifier.size(44.dp).clip(CircleShape).background(TapeGreen.copy(alpha = 0.18f)),
+                Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(TapeGreen.copy(alpha = 0.15f)),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(Icons.Default.Timer, contentDescription = null, tint = TapeGreen, modifier = Modifier.size(22.dp))
             }
             Spacer(Modifier.size(12.dp))
             Column(Modifier.weight(1f)) {
-                Text("Entrenamiento en curso", color = TapeGreen, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp)
-                Text("Inicio ${Format.dateTime(startedAt)} · Toca para continuar", color = TapeText, fontSize = 13.sp)
+                Text("ENTRENAMIENTO EN CURSO", style = TapeType.Overline, color = TapeGreen)
+                Spacer(Modifier.height(3.dp))
+                Text("Inicio ${Format.dateTime(startedAt)} · Toca para continuar", color = TapeText, style = TapeType.Caption)
             }
             Icon(Icons.Default.ChevronRight, contentDescription = "Continuar", tint = TapeGreen)
         }
@@ -151,17 +163,18 @@ private fun ActiveWorkoutBanner(startedAt: Long, onContinue: () -> Unit) {
 
 @Composable
 private fun WorkoutSquareCard(module: WorkoutModule, highlighted: Boolean) {
-    val border = if (highlighted) BorderStroke(1.dp, TapeGreen.copy(alpha = 0.75f)) else BorderStroke(1.dp, TapeOutline)
-    val container = if (highlighted) Color(0xFF1C2612) else TapeSurface
+    val border = if (highlighted) BorderStroke(1.dp, TapeYellow.copy(alpha = 0.65f)) else BorderStroke(1.dp, TapeOutline)
+    val container = if (highlighted) TapeElevated else TapeCard
     Card(
         modifier = Modifier.fillMaxWidth().aspectRatio(1f).clickable(onClick = module.onClick),
         colors = CardDefaults.cardColors(containerColor = container),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(18.dp),
         border = border,
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
-        Column(Modifier.fillMaxSize().padding(14.dp)) {
+        Column(Modifier.fillMaxSize().padding(15.dp)) {
             Box(
-                Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(module.tint.copy(alpha = 0.15f)),
+                Modifier.size(42.dp).clip(RoundedCornerShape(13.dp)).background(module.tint.copy(alpha = 0.13f)),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(module.icon, contentDescription = null, tint = module.tint, modifier = Modifier.size(22.dp))
@@ -170,17 +183,15 @@ private fun WorkoutSquareCard(module: WorkoutModule, highlighted: Boolean) {
             Text(
                 module.label,
                 color = TapeText,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold,
+                style = TapeType.CardTitle,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             Spacer(Modifier.height(3.dp))
             Text(
                 module.subtitle,
-                color = TapeTextMuted,
-                fontSize = 11.sp,
-                lineHeight = 14.sp,
+                color = TapeTextSecondary,
+                style = TapeType.Caption,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )

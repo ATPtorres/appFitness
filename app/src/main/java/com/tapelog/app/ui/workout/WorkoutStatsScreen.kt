@@ -1,5 +1,6 @@
 package com.tapelog.app.ui.workout
 
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -19,7 +20,8 @@ fun WorkoutStatsScreen(
 
     ScreenScaffold(title = "Estadísticas", onBack = onBack) { padding ->
         LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 14.dp),
+            modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp),
+            contentPadding = PaddingValues(top = 14.dp, bottom = 28.dp),
         ) {
             item {
                 WorkoutAnalyticsContent(

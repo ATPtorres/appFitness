@@ -19,10 +19,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
@@ -35,18 +37,24 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tapelog.app.TapelogApp
 import com.tapelog.app.core.Format
+import com.tapelog.app.core.TapeBg
 import com.tapelog.app.core.TapeRed
-import com.tapelog.app.core.TapeSurfaceVariant
+import com.tapelog.app.core.TapeRedSoft
+import com.tapelog.app.core.TapeSurface
 import com.tapelog.app.core.TapeText
 import com.tapelog.app.core.TapeTextMuted
-import com.tapelog.app.core.tabularBody
+import com.tapelog.app.core.TapeType
+import com.tapelog.app.core.TapeYellow
 import com.tapelog.app.data.PendingPhoto
 import com.tapelog.app.data.local.MeasurementRecordEntity
 import com.tapelog.app.data.local.RecordPhotoEntity
@@ -260,7 +268,7 @@ fun RecordEditScreen(
         },
     ) { padding ->
         LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding).padding(14.dp),
+            modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
@@ -270,8 +278,11 @@ fun RecordEditScreen(
             item {
                 SectionCard(title = "Fecha y nota") {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(Format.dateTime(timestamp), style = tabularBody, color = TapeText, modifier = Modifier.weight(1f))
-                        TextButton(onClick = { showDatePicker = true }) { Text("Cambiar fecha") }
+                        Text(Format.dateTime(timestamp), style = TapeType.BodyStrong, color = TapeText, modifier = Modifier.weight(1f))
+                        TextButton(
+                            onClick = { showDatePicker = true },
+                            colors = ButtonDefaults.textButtonColors(contentColor = TapeYellow),
+                        ) { Text("Cambiar fecha") }
                     }
                     Spacer(Modifier.height(6.dp))
                     NumField("Nota breve (ej. en ayunas, semana 8)", note, { note = it }, modifier = Modifier.fillMaxWidth())
@@ -311,18 +322,31 @@ fun RecordEditScreen(
 
             item {
                 SectionCard(title = "Composición corporal") {
-                    Text("PGC método de la Marina: ${Format.percent(computedPgc)}", style = tabularBody, color = TapeText)
-                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "PGC método de la Marina: ${Format.percent(computedPgc)}",
+                        style = TapeType.BodyStrong,
+                        color = TapeText,
+                    )
+                    Spacer(Modifier.height(8.dp))
                     NumField(
                         "PGC manual (sobrescribe la Marina)", manualPgc, { manualPgc = it },
                         unit = "%", modifier = Modifier.fillMaxWidth(),
                     )
                     if (previewComp != null) {
-                        Spacer(Modifier.height(8.dp))
-                        Text("Masa grasa: ${Format.num(previewComp.fatMassKg)} kg", style = tabularBody, color = TapeText)
-                        Text("FFM: ${Format.num(previewComp.ffmKg)} kg", style = tabularBody, color = TapeText)
-                        Text("FFMI bruto: ${Format.num(previewComp.ffmiRaw)}", style = tabularBody, color = TapeText)
-                        Text("FFMI normalizado: ${Format.num(previewComp.ffmiNormalized)}", style = tabularBody, color = TapeText)
+                        Spacer(Modifier.height(10.dp))
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(TapeSurface)
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text("Masa grasa: ${Format.num(previewComp.fatMassKg)} kg", style = TapeType.Numeric, color = TapeText)
+                            Text("FFM: ${Format.num(previewComp.ffmKg)} kg", style = TapeType.Numeric, color = TapeText)
+                            Text("FFMI bruto: ${Format.num(previewComp.ffmiRaw)}", style = TapeType.Numeric, color = TapeText)
+                            Text("FFMI normalizado: ${Format.num(previewComp.ffmiNormalized)}", style = TapeType.Numeric, color = TapeText)
+                        }
                     }
                 }
             }
@@ -332,7 +356,7 @@ fun RecordEditScreen(
                     Text(
                         "Los récords de banca, sentadilla y peso muerto se registran por separado para mantener este registro enfocado en tu cuerpo.",
                         color = TapeTextMuted,
-                        style = tabularBody,
+                        style = TapeType.Body,
                     )
                 }
             }
@@ -340,10 +364,10 @@ fun RecordEditScreen(
             item {
                 SectionCard(title = "Fotos del registro") {
                     if (existingPhotos.isEmpty() && pendingPhotos.isEmpty()) {
-                        Text("Aún no hay fotos en este registro.", style = tabularBody, color = TapeTextMuted)
+                        Text("Aún no hay fotos en este registro.", style = TapeType.Body, color = TapeTextMuted)
                         Spacer(Modifier.height(10.dp))
                     } else {
-                        Text("Toca una foto para clasificarla como frente, perfil o espalda.", style = tabularBody, color = TapeTextMuted)
+                        Text("Toca una foto para clasificarla como frente, perfil o espalda.", style = TapeType.Body, color = TapeTextMuted)
                         Spacer(Modifier.height(8.dp))
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             existingPhotos.forEach { photo ->
@@ -383,7 +407,17 @@ fun RecordEditScreen(
             }
 
             item {
-                if (error.isNotBlank()) Text(error, color = TapeRed, style = tabularBody)
+                if (error.isNotBlank()) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(TapeRedSoft)
+                            .padding(12.dp),
+                    ) {
+                        Text(error, color = TapeRed, style = TapeType.BodyStrong)
+                    }
+                }
                 Spacer(Modifier.height(16.dp))
             }
         }
@@ -400,7 +434,7 @@ fun RecordEditScreen(
                 },
                 dismissButton = { TextButton(onClick = { showDatePicker = false }) { Text("Cancelar") } },
             ) {
-                androidx.compose.material3.DatePicker(state = dateState)
+                DatePicker(state = dateState)
             }
         }
 
@@ -444,15 +478,17 @@ private fun PhotoWithType(
         )
         Text(
             text = type.label,
-            style = MaterialTheme.typography.labelSmall,
+            style = TapeType.Overline,
             color = TapeText,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .background(TapeSurfaceVariant.copy(alpha = 0.85f))
-                .padding(vertical = 3.dp)
+                .background(TapeBg.copy(alpha = 0.82f))
+                .padding(vertical = 4.dp)
                 .clickable { onClick() },
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            textAlign = TextAlign.Center,
         )
     }
 }
@@ -467,16 +503,19 @@ private fun PhotoTypeDialog(
         onDismissRequest = onDismiss,
         title = { Text("Clasificar foto") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 PhotoType.entries.forEach { option ->
                     val selected = option == current
                     TextButton(
                         onClick = { onSelect(option) },
                         modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.textButtonColors(
+                            contentColor = if (selected) TapeYellow else TapeTextMuted,
+                        ),
                     ) {
                         Text(
                             if (selected) "✓ ${option.label}" else option.label,
-                            color = if (selected) TapeText else TapeTextMuted,
+                            style = TapeType.BodyStrong,
                         )
                     }
                 }

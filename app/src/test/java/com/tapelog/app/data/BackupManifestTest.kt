@@ -154,6 +154,43 @@ class BackupManifestTest {
 
         assertEquals(8, decoded.version)
         assertEquals("GYM", decoded.exercises.single().category)
+        assertEquals("", decoded.exercises.single().description)
+    }
+
+    @Test
+    fun backupRoundTripsExerciseDescriptions() {
+        val original = BackupDto(
+            exportedAt = 123456L,
+            records = emptyList(),
+            photos = emptyList(),
+            exercises = listOf(
+                ExerciseDto(
+                    id = 1L,
+                    name = "Press banca",
+                    primaryMuscle = "CHEST",
+                    createdAt = 50L,
+                    description = "A. MATERIALES NECESARIOS\n- Banco y barra.\nB. EJECUCIÓN CORRECTA\n- Baja controlado.\nC. REGISTRO DEL PESO\n- Peso total de la barra en kg o lb.",
+                ),
+            ),
+        )
+        val json = Json { ignoreUnknownKeys = true }
+        val decoded = json.decodeFromString(BackupDto.serializer(), json.encodeToString(BackupDto.serializer(), original))
+
+        assertEquals(original.exercises.single().description, decoded.exercises.single().description)
+    }
+
+    @Test
+    fun legacyBackupWithoutDescriptionFallsBackToEmpty() {
+        val json = Json { ignoreUnknownKeys = true }
+        val decoded = json.decodeFromString(
+            BackupDto.serializer(),
+            """
+            {"version":9,"exportedAt":1,"records":[],"photos":[],
+             "exercises":[{"id":1,"name":"Press banca","primaryMuscle":"CHEST","createdAt":50,"category":"GYM"}]}
+            """.trimIndent(),
+        )
+
+        assertEquals("", decoded.exercises.single().description)
     }
 
 }

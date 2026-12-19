@@ -6,13 +6,26 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.FitnessCenter
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -22,11 +35,20 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
-import com.tapelog.app.core.TapeTextMuted
+import com.tapelog.app.core.TapeCard
+import com.tapelog.app.core.TapeElevated
+import com.tapelog.app.core.TapeOutline
+import com.tapelog.app.core.TapeSurface
+import com.tapelog.app.core.TapeText
+import com.tapelog.app.core.TapeTextSecondary
+import com.tapelog.app.core.TapeType
+import com.tapelog.app.core.TapeYellow
 import com.tapelog.app.ui.common.PrimaryButton
 import com.tapelog.app.ui.common.ScreenScaffold
 import com.tapelog.app.ui.common.SectionCard
@@ -78,7 +100,12 @@ fun ActiveWorkoutScreen(
         bottomBar = {
             if (active == null) {
                 StickyActionBar {
-                    PrimaryButton(text = "Empezar nuevo entrenamiento", onClick = viewModel::startSession)
+                    PrimaryButton(
+                        text = "Empezar nuevo entrenamiento",
+                        onClick = viewModel::startSession,
+                        icon = Icons.Default.PlayArrow,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
             }
         },
@@ -94,27 +121,15 @@ fun ActiveWorkoutScreen(
                 modifier = Modifier.fillMaxSize().padding(padding),
             )
         } else {
-            Column(
-                modifier = Modifier.fillMaxSize().padding(padding).padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                SectionCard(title = "Sesión libre") {
-                    Text("Registra series con un toque, ajusta el peso y controla el descanso sin salir de la pantalla.")
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        "También puedes iniciar una rutina desde la pantalla de Rutinas.",
-                        color = TapeTextMuted,
-                    )
-                }
-            }
+            IdleWorkoutContent(modifier = Modifier.fillMaxSize().padding(padding))
         }
     }
 
     if (showCreateExercise) {
         ExerciseEditorDialog(
             onDismiss = { showCreateExercise = false },
-            onSave = { name, muscle, secondary, unit, category ->
-                viewModel.createExercise(name, muscle, secondary, preferredUnit = unit.name, category = category)
+            onSave = { name, muscle, secondary, unit, category, description ->
+                viewModel.createExercise(name, muscle, secondary, preferredUnit = unit.name, category = category, description = description)
                 showCreateExercise = false
             },
         )
@@ -137,36 +152,120 @@ fun ActiveWorkoutScreen(
     }
 
     state.lastSummary?.let { summary ->
-        androidx.compose.material3.AlertDialog(
+        AlertDialog(
             onDismissRequest = viewModel::dismissSummary,
-            title = { Text("Resumen del entrenamiento") },
+            containerColor = TapeCard,
+            shape = RoundedCornerShape(22.dp),
+            title = { Text("Resumen del entrenamiento", style = TapeType.SectionTitle, color = TapeText) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Duración: ${formatTimer(summary.durationMillis)}")
-                    Text("Volumen: ${formatNumber(summary.volumeKg)} kg")
-                    Text("Series efectivas: ${summary.completedSets}")
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Duración: ${formatTimer(summary.durationMillis)}", style = TapeType.Body, color = TapeText)
+                    Text("Volumen: ${formatNumber(summary.volumeKg)} kg", style = TapeType.Body, color = TapeText)
+                    Text("Series efectivas: ${summary.completedSets}", style = TapeType.Body, color = TapeText)
                     if (summary.totalTimedSeconds > 0) {
-                        Text("Tiempo en series: ${formatTimer(summary.totalTimedSeconds * 1000L)}")
+                        Text("Tiempo en series: ${formatTimer(summary.totalTimedSeconds * 1000L)}", style = TapeType.Body, color = TapeText)
                     }
-                    Text("Récords: ${summary.records}")
-                    summary.averageRir?.let { Text("RIR medio: ${formatNumber(it)}") }
+                    Text("Récords: ${summary.records}", style = TapeType.Body, color = TapeText)
+                    summary.averageRir?.let { Text("RIR medio: ${formatNumber(it)}", style = TapeType.Body, color = TapeText) }
                     summary.previousVolumeKg?.let { previous ->
                         val delta = summary.volumeDeltaPercent
-                        Text("Anterior: ${formatNumber(previous)} kg · ${delta?.let { formatNumber(it) + "%" } ?: "—"}")
+                        Text(
+                            "Anterior: ${formatNumber(previous)} kg · ${delta?.let { formatNumber(it) + "%" } ?: "—"}",
+                            style = TapeType.Body,
+                            color = TapeTextSecondary,
+                        )
                     }
-                    summary.previousCompletedSets?.let { Text("Series anteriores: $it") }
+                    summary.previousCompletedSets?.let { Text("Series anteriores: $it", style = TapeType.Body, color = TapeTextSecondary) }
                 }
             },
-            confirmButton = { androidx.compose.material3.TextButton(onClick = viewModel::dismissSummary) { Text("Listo") } },
+            confirmButton = {
+                TextButton(onClick = viewModel::dismissSummary) { Text("Listo", style = TapeType.Label) }
+            },
         )
     }
 
     state.error?.let { error ->
-        androidx.compose.material3.AlertDialog(
+        AlertDialog(
             onDismissRequest = viewModel::clearError,
-            title = { Text("No se pudo completar la acción") },
-            text = { Text(error) },
-            confirmButton = { androidx.compose.material3.TextButton(onClick = viewModel::clearError) { Text("Entendido") } },
+            containerColor = TapeCard,
+            shape = RoundedCornerShape(22.dp),
+            title = { Text("No se pudo completar la acción", style = TapeType.SectionTitle, color = TapeText) },
+            text = { Text(error, style = TapeType.Body, color = TapeTextSecondary) },
+            confirmButton = {
+                TextButton(onClick = viewModel::clearError) { Text("Entendido", style = TapeType.Label) }
+            },
         )
+    }
+}
+
+@Composable
+private fun IdleWorkoutContent(modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier.padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Spacer(Modifier.height(4.dp))
+        SectionCard(title = "Sesión libre") {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier.size(46.dp).clip(RoundedCornerShape(14.dp)).background(TapeYellow.copy(alpha = 0.14f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Default.FitnessCenter, contentDescription = null, tint = TapeYellow, modifier = Modifier.size(23.dp))
+                }
+                Spacer(Modifier.size(12.dp))
+                Text(
+                    "Registra series con un toque, ajusta el peso y controla el descanso sin salir de la pantalla.",
+                    style = TapeType.Body,
+                    color = TapeText,
+                )
+            }
+            Spacer(Modifier.height(14.dp))
+            IdleFeatureRow(
+                icon = Icons.Default.Timer,
+                title = "Descanso automático",
+                detail = "Temporizador por ejercicio con avisos al terminar.",
+            )
+            Spacer(Modifier.height(8.dp))
+            IdleFeatureRow(
+                icon = Icons.Default.FitnessCenter,
+                title = "Series y cargas",
+                detail = "Peso, repeticiones, RIR y dropsets siempre a mano.",
+            )
+            Spacer(Modifier.height(14.dp))
+            Text(
+                "También puedes iniciar una rutina desde la pantalla de Rutinas.",
+                color = TapeTextSecondary,
+                style = TapeType.Caption,
+            )
+        }
+    }
+}
+
+@Composable
+private fun IdleFeatureRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    detail: String,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(TapeSurface)
+            .padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(34.dp).clip(RoundedCornerShape(11.dp)).background(TapeElevated),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, contentDescription = null, tint = TapeYellow, modifier = Modifier.size(18.dp))
+        }
+        Spacer(Modifier.size(10.dp))
+        Column {
+            Text(title, style = TapeType.BodyStrong, color = TapeText)
+            Text(detail, style = TapeType.Caption, color = TapeTextSecondary)
+        }
     }
 }

@@ -1,8 +1,11 @@
 package com.tapelog.app.ui.history
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,14 +16,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.FilterChip
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -30,16 +36,21 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.tapelog.app.TapelogApp
 import com.tapelog.app.core.Format
-import com.tapelog.app.core.TapeBlue
+import com.tapelog.app.core.TapeGreen
+import com.tapelog.app.core.TapeOutline
+import com.tapelog.app.core.TapeRed
+import com.tapelog.app.core.TapeSurface
 import com.tapelog.app.core.TapeText
 import com.tapelog.app.core.TapeTextMuted
+import com.tapelog.app.core.TapeTextSecondary
+import com.tapelog.app.core.TapeType
 import com.tapelog.app.core.TapeYellow
-import com.tapelog.app.core.tabularBody
 import com.tapelog.app.data.local.RecordWithPhotos
 import com.tapelog.app.data.local.MeasurementRecordEntity
 import com.tapelog.app.ui.common.EmptyState
 import com.tapelog.app.ui.common.PhotoThumb
 import com.tapelog.app.ui.common.SectionCard
+import com.tapelog.app.ui.common.TapeChip
 import com.tapelog.app.ui.progress.ProgressViewModel
 import com.tapelog.app.ui.progress.ProgressViewModelFactory
 
@@ -58,24 +69,36 @@ fun HistoryScreen(
     var rangeDays by remember { mutableStateOf<Int?>(null) }
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize().padding(14.dp),
+        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
             SectionCard(title = "Evolución · ${metric.label}") {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     HistoryMetric.entries.forEach { option ->
-                        FilterChip(selected = metric == option, onClick = { metric = option }, label = { Text(option.label) })
+                        TapeChip(
+                            label = option.label,
+                            selected = metric == option,
+                            onClick = { metric = option },
+                        )
                     }
                 }
-                Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(30, 90, 365).forEach { days ->
-                        FilterChip(selected = rangeDays == days, onClick = { rangeDays = days }, label = { Text("${days}d") })
+                        TapeChip(
+                            label = "${days}d",
+                            selected = rangeDays == days,
+                            onClick = { rangeDays = days },
+                        )
                     }
-                    FilterChip(selected = rangeDays == null, onClick = { rangeDays = null }, label = { Text("Todo") })
+                    TapeChip(
+                        label = "Todo",
+                        selected = rangeDays == null,
+                        onClick = { rangeDays = null },
+                    )
                 }
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(12.dp))
                 HistoryChart(records, metric, rangeDays)
             }
         }
@@ -94,23 +117,35 @@ fun HistoryScreen(
 private fun RecordCard(rwp: RecordWithPhotos, onClick: () -> Unit, onPhoto: (Long) -> Unit) {
     val r = rwp.record
     SectionCard(modifier = Modifier.clickable(onClick = onClick)) {
-        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(Format.dateTime(r.timestamp), color = TapeYellow, style = tabularBody)
-                Spacer(Modifier.height(4.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Text("Peso ${Format.num(r.weightKg)} kg", color = TapeText, style = tabularBody)
-                    Text("PGC ${Format.percent(r.effectivePgc)}", color = TapeText, style = tabularBody)
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Text("Cintura ${Format.num(r.waistCm)} cm", color = TapeTextMuted, style = tabularBody)
-                    Text("Cuello ${Format.num(r.neckCm)} cm", color = TapeTextMuted, style = tabularBody)
-                }
+        Column(Modifier.fillMaxWidth()) {
+            Text(
+                Format.dateTime(r.timestamp),
+                color = TapeYellow,
+                style = TapeType.CaptionStrong,
+            )
+            Spacer(Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text("Peso ${Format.num(r.weightKg)} kg", color = TapeText, style = TapeType.Numeric)
+                Text("PGC ${Format.percent(r.effectivePgc)}", color = TapeTextSecondary, style = TapeType.Numeric)
+            }
+            Spacer(Modifier.height(3.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text("Cintura ${Format.num(r.waistCm)} cm", color = TapeTextMuted, style = TapeType.Caption)
+                Text("Cuello ${Format.num(r.neckCm)} cm", color = TapeTextMuted, style = TapeType.Caption)
             }
         }
         if (rwp.photos.isNotEmpty()) {
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Spacer(Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 rwp.photos.take(5).forEach { p ->
                     PhotoThumb(filePath = p.relativePath, onClick = { onPhoto(p.id) }, modifier = Modifier.size(64.dp))
                 }
@@ -141,7 +176,7 @@ private fun HistoryChart(records: List<RecordWithPhotos>, metric: HistoryMetric,
         .toList()
 
     if (points.isEmpty()) {
-        Text("No hay datos de ${metric.label.lowercase()} en este período.", color = TapeTextMuted, style = tabularBody)
+        Text("No hay datos de ${metric.label.lowercase()} en este período.", color = TapeTextMuted, style = TapeType.Body)
         return
     }
     val values = points.map { it.second }
@@ -151,46 +186,91 @@ private fun HistoryChart(records: List<RecordWithPhotos>, metric: HistoryMetric,
     val last = points.last().second
     val delta = last - first
 
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Column {
-            Text("Último", color = TapeTextMuted, style = tabularBody)
-            Text("${Format.num(last)} ${metric.unit}", color = TapeYellow, style = tabularBody)
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("Último", color = TapeTextMuted, style = TapeType.Overline)
+            Spacer(Modifier.height(2.dp))
+            Text("${Format.num(last)} ${metric.unit}", color = TapeYellow, style = TapeType.MetricSmall)
         }
-        Column {
-            Text("Cambio en el período", color = TapeTextMuted, style = tabularBody)
-            Text(Format.signed(delta, 1, metric.unit), color = if (delta == 0.0) TapeTextMuted else TapeText, style = tabularBody)
+        Column(Modifier.weight(1.4f)) {
+            Text("Cambio en el período", color = TapeTextMuted, style = TapeType.Overline)
+            Spacer(Modifier.height(2.dp))
+            Text(
+                Format.signed(delta, 1, metric.unit),
+                color = when {
+                    delta > 0.0 -> TapeGreen
+                    delta < 0.0 -> TapeRed
+                    else -> TapeTextMuted
+                },
+                style = TapeType.MetricSmall,
+            )
         }
-        Column {
-            Text("Registros", color = TapeTextMuted, style = tabularBody)
-            Text(points.size.toString(), color = TapeText, style = tabularBody)
+        Column(Modifier.weight(0.7f)) {
+            Text("Registros", color = TapeTextMuted, style = TapeType.Overline)
+            Spacer(Modifier.height(2.dp))
+            Text(points.size.toString(), color = TapeText, style = TapeType.MetricSmall)
         }
     }
     if (points.size >= 2) {
-        Canvas(Modifier.fillMaxWidth().height(170.dp).padding(top = 8.dp)) {
-            val pad = 12f
-            val stepX = (size.width - pad * 2) / (points.size - 1)
-            val range = (maxValue - minValue).takeIf { it > 0.0001 } ?: 1.0
-            fun yOf(value: Double): Float {
-                val normalized = ((value - minValue) / range).toFloat()
-                return size.height - pad - normalized * (size.height - pad * 2)
-            }
-            val path = Path()
-            points.forEachIndexed { index, point ->
-                val x = pad + index * stepX
-                val y = yOf(point.second)
-                if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
-            }
-            drawPath(path, color = TapeBlue, style = Stroke(width = 4f))
-            points.forEachIndexed { index, point ->
-                drawCircle(color = TapeYellow, radius = 5f, center = Offset(pad + index * stepX, yOf(point.second)))
+        Box(
+            modifier = Modifier
+                .padding(top = 12.dp)
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(TapeSurface)
+                .padding(horizontal = 4.dp, vertical = 8.dp),
+        ) {
+            Canvas(Modifier.fillMaxWidth().height(170.dp)) {
+                val pad = 14f
+                val stepX = (size.width - pad * 2) / (points.size - 1)
+                val range = (maxValue - minValue).takeIf { it > 0.0001 } ?: 1.0
+                fun yOf(value: Double): Float {
+                    val normalized = ((value - minValue) / range).toFloat()
+                    return size.height - pad - normalized * (size.height - pad * 2)
+                }
+                repeat(4) { index ->
+                    val y = pad + (size.height - pad * 2) * index / 3f
+                    drawLine(
+                        color = TapeOutline.copy(alpha = 0.55f),
+                        start = Offset(pad, y),
+                        end = Offset(size.width - pad, y),
+                        strokeWidth = 1f,
+                    )
+                }
+                val path = Path()
+                val areaPath = Path()
+                points.forEachIndexed { index, point ->
+                    val x = pad + index * stepX
+                    val y = yOf(point.second)
+                    if (index == 0) {
+                        path.moveTo(x, y)
+                        areaPath.moveTo(x, size.height - pad)
+                        areaPath.lineTo(x, y)
+                    } else {
+                        path.lineTo(x, y)
+                        areaPath.lineTo(x, y)
+                    }
+                }
+                areaPath.lineTo(pad + (points.size - 1) * stepX, size.height - pad)
+                areaPath.close()
+                drawPath(areaPath, color = TapeYellow.copy(alpha = 0.10f))
+                drawPath(path, color = TapeYellow, style = Stroke(width = 5f))
+                points.forEachIndexed { index, point ->
+                    val center = Offset(pad + index * stepX, yOf(point.second))
+                    drawCircle(color = TapeYellow, radius = if (index == points.lastIndex) 7f else 5f, center = center)
+                }
             }
         }
     } else {
-        Text("Añade otro registro para ver la tendencia.", color = TapeTextMuted, style = tabularBody)
+        Spacer(Modifier.height(8.dp))
+        Text("Añade otro registro para ver la tendencia.", color = TapeTextMuted, style = TapeType.Body)
     }
+    Spacer(Modifier.height(8.dp))
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text("Mín ${Format.num(minValue)} ${metric.unit}", color = TapeTextMuted, style = tabularBody)
-        Text("Máx ${Format.num(maxValue)} ${metric.unit}", color = TapeTextMuted, style = tabularBody)
+        Text("Mín ${Format.num(minValue)} ${metric.unit}", color = TapeTextMuted, style = TapeType.Caption)
+        Text("Máx ${Format.num(maxValue)} ${metric.unit}", color = TapeTextMuted, style = TapeType.Caption)
     }
 }
-

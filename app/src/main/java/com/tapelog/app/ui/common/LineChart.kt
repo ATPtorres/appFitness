@@ -21,10 +21,11 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.tapelog.app.core.Format
+import com.tapelog.app.core.TapeBg
 import com.tapelog.app.core.TapeOutline
-import com.tapelog.app.core.TapeTextMuted
+import com.tapelog.app.core.TapeTextSecondary
+import com.tapelog.app.core.TapeType
 import com.tapelog.app.core.TapeYellow
-import com.tapelog.app.core.tabularBody
 import com.tapelog.app.domain.SeriesPoint
 
 /**
@@ -43,8 +44,8 @@ fun LineChart(
     if (points.isEmpty()) {
         Text(
             "No hay datos en este período.",
-            color = TapeTextMuted,
-            style = tabularBody,
+            color = TapeTextSecondary,
+            style = TapeType.Body,
             modifier = modifier.padding(vertical = 12.dp),
         )
         return
@@ -62,10 +63,10 @@ fun LineChart(
 
     Column(modifier) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("Máx ${unitLabel(maxValue)}", color = TapeTextMuted, style = tabularBody)
-            Text("Mín ${unitLabel(minValue)}", color = TapeTextMuted, style = tabularBody)
+            Text("Máx ${unitLabel(maxValue)}", color = TapeTextSecondary, style = TapeType.NumericSmall)
+            Text("Mín ${unitLabel(minValue)}", color = TapeTextSecondary, style = TapeType.NumericSmall)
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(8.dp))
         Canvas(Modifier.fillMaxWidth().height(height)) {
             val padLeft = 6f
             val padRight = 6f
@@ -77,7 +78,7 @@ fun LineChart(
             repeat(4) { index ->
                 val y = padTop + chartHeight * index / 3f
                 drawLine(
-                    color = TapeOutline.copy(alpha = 0.55f),
+                    color = TapeOutline.copy(alpha = 0.7f),
                     start = Offset(padLeft, y),
                     end = Offset(size.width - padRight, y),
                     strokeWidth = 1f,
@@ -97,7 +98,8 @@ fun LineChart(
 
             val offsets = sorted.map { Offset(xOf(it.timestamp), yOf(it.value)) }
             if (offsets.size == 1) {
-                drawCircle(color = TapeYellow, radius = 6.dp.toPx(), center = offsets.first())
+                drawCircle(color = TapeYellow.copy(alpha = 0.22f), radius = 11.dp.toPx(), center = offsets.first())
+                drawCircle(color = TapeYellow, radius = 5.5.dp.toPx(), center = offsets.first())
             } else {
                 val linePath = smoothPath(offsets)
                 val fillPath = smoothPath(offsets).apply {
@@ -108,7 +110,7 @@ fun LineChart(
                 drawPath(
                     path = fillPath,
                     brush = Brush.verticalGradient(
-                        colors = listOf(color.copy(alpha = 0.28f), color.copy(alpha = 0.02f)),
+                        colors = listOf(color.copy(alpha = 0.24f), color.copy(alpha = 0.0f)),
                         startY = padTop,
                         endY = size.height - padBottom,
                     ),
@@ -117,7 +119,7 @@ fun LineChart(
                     path = linePath,
                     color = color,
                     style = Stroke(
-                        width = 3.dp.toPx(),
+                        width = 2.5.dp.toPx(),
                         cap = StrokeCap.Round,
                         join = StrokeJoin.Round,
                     ),
@@ -125,19 +127,21 @@ fun LineChart(
                 if (showDots && offsets.size <= 40) {
                     offsets.forEachIndexed { index, offset ->
                         val last = index == offsets.lastIndex
-                        drawCircle(
-                            color = if (last) TapeYellow else color,
-                            radius = if (last) 5.dp.toPx() else 3.dp.toPx(),
-                            center = offset,
-                        )
+                        if (last) {
+                            drawCircle(color = TapeBg, radius = 6.5.dp.toPx(), center = offset)
+                            drawCircle(color = TapeYellow, radius = 4.5.dp.toPx(), center = offset)
+                        } else {
+                            drawCircle(color = TapeBg, radius = 4.dp.toPx(), center = offset)
+                            drawCircle(color = color, radius = 2.6.dp.toPx(), center = offset)
+                        }
                     }
                 }
             }
         }
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(6.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(Format.date(sorted.first().timestamp), color = TapeTextMuted, style = tabularBody)
-            Text(Format.date(sorted.last().timestamp), color = TapeTextMuted, style = tabularBody)
+            Text(Format.date(sorted.first().timestamp), color = TapeTextSecondary, style = TapeType.Caption)
+            Text(Format.date(sorted.last().timestamp), color = TapeTextSecondary, style = TapeType.Caption)
         }
     }
 }

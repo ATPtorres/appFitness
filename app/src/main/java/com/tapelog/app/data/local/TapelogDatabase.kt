@@ -20,7 +20,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         RoutineFolderEntity::class,
         StrengthRecordEntity::class,
     ],
-    version = 11,
+    version = 14,
     exportSchema = true,
 )
 abstract class TapelogDatabase : RoomDatabase() {
@@ -386,6 +386,59 @@ abstract class TapelogDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Las dominadas son un ejercicio de tirón vertical: el músculo principal pasa de
+         * `UPPER_BACK` (espalda alta) a `LATS` (dorsal), igual que en el catálogo de fábrica.
+         * Solo se tocan las filas con el nombre de fábrica y que siguen en `UPPER_BACK`;
+         * si el usuario renombró o reclasificó el ejercicio, se respeta su dato.
+         */
+        internal val MIGRATION_11_12 = object : Migration(11, 12) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    UPDATE workout_exercises
+                    SET primaryMuscle = 'LATS'
+                    WHERE primaryMuscle = 'UPPER_BACK'
+                      AND LOWER(TRIM(name)) IN (
+                          'dominadas pronas',
+                          'dominadas supinas (chin-ups)',
+                          'dominadas neutras'
+                      )
+                    """.trimIndent()
+                )
+            }
+        }
+
+        /**
+         * El tirón vertical va a dorsal: los jalones al pecho (agarre ancho y neutro) y el
+         * pull-over en polea alta pasan de `UPPER_BACK` a `LATS`, como en el catálogo de fábrica.
+         * El tirón horizontal (remos) sigue en `UPPER_BACK`. Solo se tocan las filas con el
+         * nombre de fábrica que siguen en `UPPER_BACK`; lo que el usuario haya reclasificado
+         * o renombrado se respeta.
+         */
+        internal val MIGRATION_12_13 = object : Migration(12, 13) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    UPDATE workout_exercises
+                    SET primaryMuscle = 'LATS'
+                    WHERE primaryMuscle = 'UPPER_BACK'
+                      AND LOWER(TRIM(name)) IN (
+                          'jalón al pecho agarre ancho',
+                          'jalón al pecho agarre neutro',
+                          'pull-over en polea alta'
+                      )
+                    """.trimIndent()
+                )
+            }
+        }
+
+        internal val MIGRATION_13_14 = object : Migration(13, 14) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE workout_exercises ADD COLUMN description TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
         @Volatile private var INSTANCE: TapelogDatabase? = null
 
         fun get(context: Context): TapelogDatabase =
@@ -395,7 +448,7 @@ abstract class TapelogDatabase : RoomDatabase() {
                     TapelogDatabase::class.java,
                     "tapelog.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14)
                     .build()
                     .also { INSTANCE = it }
             }

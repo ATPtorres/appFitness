@@ -1,7 +1,6 @@
 package com.tapelog.app.ui.strength
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -9,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -22,6 +22,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -32,7 +33,8 @@ import com.tapelog.app.core.Format
 import com.tapelog.app.core.TapeRed
 import com.tapelog.app.core.TapeText
 import com.tapelog.app.core.TapeTextMuted
-import com.tapelog.app.core.tabularBody
+import com.tapelog.app.core.TapeType
+import com.tapelog.app.core.TapeYellow
 import com.tapelog.app.data.local.StrengthRecordEntity
 import com.tapelog.app.ui.common.FormLegend
 import com.tapelog.app.ui.common.NumField
@@ -118,14 +120,17 @@ fun StrengthRecordEditScreen(
         },
     ) { padding ->
         LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding).padding(14.dp),
+            modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
                 SectionCard(title = "Fecha y nota") {
-                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                        Text(Format.dateTime(timestamp), style = tabularBody, color = TapeText, modifier = Modifier.weight(1f))
-                        TextButton(onClick = { showDatePicker = true }) { Text("Cambiar fecha") }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(Format.dateTime(timestamp), style = TapeType.BodyStrong, color = TapeText, modifier = Modifier.weight(1f))
+                        TextButton(
+                            onClick = { showDatePicker = true },
+                            colors = ButtonDefaults.textButtonColors(contentColor = TapeYellow),
+                        ) { Text("Cambiar fecha") }
                     }
                     Spacer(Modifier.height(6.dp))
                     NumField("Nota breve", note, { note = it }, modifier = Modifier.fillMaxWidth())
@@ -136,7 +141,7 @@ fun StrengthRecordEditScreen(
                     Text(
                         "Registra uno o varios levantamientos. Los pesos se guardan en kg.",
                         color = TapeTextMuted,
-                        style = tabularBody,
+                        style = TapeType.Body,
                     )
                     Spacer(Modifier.height(4.dp))
                     FormLegend(text = "Obligatorio: al menos un básico (*).")
@@ -151,7 +156,7 @@ fun StrengthRecordEditScreen(
             item {
                 val message = localError.ifBlank { state.error ?: "" }
                 if (message.isNotBlank()) {
-                    Text(message, color = TapeRed, style = tabularBody)
+                    Text(message, color = TapeRed, style = TapeType.BodyStrong)
                 }
             }
             item { Spacer(Modifier.height(16.dp)) }

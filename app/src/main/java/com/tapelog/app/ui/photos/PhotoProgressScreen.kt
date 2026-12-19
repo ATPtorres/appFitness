@@ -1,10 +1,10 @@
 package com.tapelog.app.ui.photos
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -36,26 +35,25 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.tapelog.app.TapelogApp
 import com.tapelog.app.core.Format
 import com.tapelog.app.core.TapeBg
+import com.tapelog.app.core.TapeOutline
 import com.tapelog.app.core.TapeSurfaceVariant
-import com.tapelog.app.core.TapeText
 import com.tapelog.app.core.TapeTextMuted
+import com.tapelog.app.core.TapeType
 import com.tapelog.app.core.TapeYellow
-import com.tapelog.app.core.tabularBody
 import com.tapelog.app.data.local.RecordPhotoEntity
 import com.tapelog.app.data.local.RecordWithPhotos
 import com.tapelog.app.domain.model.PhotoType
 import com.tapelog.app.ui.common.RowButton
 import com.tapelog.app.ui.common.ScreenScaffold
 import com.tapelog.app.ui.common.SectionCard
+import com.tapelog.app.ui.common.TapeChip
 import kotlin.math.abs
 
 private const val DAY_MS = 86_400_000L
@@ -103,22 +101,22 @@ fun PhotoProgressScreen(onBack: () -> Unit, onOpenPhoto: (Long) -> Unit) {
 
     ScreenScaffold(title = "Comparar progreso", onBack = onBack) { padding ->
         LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding).padding(14.dp),
+            modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
                 SectionCard(title = "Tipo de foto") {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        FilterChip(
+                        TapeChip(
+                            label = "Todas",
                             selected = typeFilter == null,
                             onClick = { typeFilter = null },
-                            label = { Text("Todas") },
                         )
                         PhotoType.selectable.forEach { type ->
-                            FilterChip(
+                            TapeChip(
+                                label = type.label,
                                 selected = typeFilter == type,
                                 onClick = { typeFilter = type },
-                                label = { Text(type.label) },
                             )
                         }
                     }
@@ -128,10 +126,10 @@ fun PhotoProgressScreen(onBack: () -> Unit, onOpenPhoto: (Long) -> Unit) {
                 SectionCard(title = "Período") {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         listOf(1 to "1 mes", 3 to "3 meses", 6 to "6 meses", 12 to "1 año").forEach { (value, label) ->
-                            FilterChip(
+                            TapeChip(
+                                label = label,
                                 selected = months == value,
                                 onClick = { months = value },
-                                label = { Text(label) },
                             )
                         }
                     }
@@ -145,7 +143,7 @@ fun PhotoProgressScreen(onBack: () -> Unit, onOpenPhoto: (Long) -> Unit) {
                     Text(
                         "Se elige automáticamente tu foto más reciente y la más cercana a la fecha seleccionada.",
                         color = TapeTextMuted,
-                        style = tabularBody,
+                        style = TapeType.Body,
                     )
                 }
             }
@@ -157,7 +155,7 @@ fun PhotoProgressScreen(onBack: () -> Unit, onOpenPhoto: (Long) -> Unit) {
                         Text(
                             "Añade fotos a tus registros (Frente, Perfil o Espalda) para comparar tu progreso.",
                             color = TapeTextMuted,
-                            style = tabularBody,
+                            style = TapeType.Body,
                         )
                     }
                 } else if (before == null) {
@@ -167,7 +165,7 @@ fun PhotoProgressScreen(onBack: () -> Unit, onOpenPhoto: (Long) -> Unit) {
                                 "$months ${if (months == 1) "mes" else "meses"}. " +
                                 "Prueba un período más amplio o registra nuevas fotos.",
                             color = TapeTextMuted,
-                            style = tabularBody,
+                            style = TapeType.Body,
                         )
                     }
                 } else {
@@ -208,12 +206,11 @@ private fun SynchronizedPhotoComparison(
     SectionCard(title = "Comparación automática") {
         val elapsedMonths = ((currentDate - pastDate) / MONTH_MS).toInt().coerceAtLeast(1)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("AHORA · ${Format.date(currentDate)}", color = TapeYellow, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+            Text("AHORA · ${Format.date(currentDate)}", color = TapeYellow, style = TapeType.Overline)
             Text(
                 "HACE $elapsedMonths ${if (elapsedMonths == 1) "MES" else "MESES"} · ${Format.date(pastDate)}",
                 color = TapeYellow,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
+                style = TapeType.Overline,
             )
         }
         Spacer(Modifier.height(8.dp))
@@ -221,8 +218,9 @@ private fun SynchronizedPhotoComparison(
             Modifier
                 .fillMaxWidth()
                 .height(360.dp)
-                .clip(RoundedCornerShape(10.dp))
+                .clip(RoundedCornerShape(14.dp))
                 .background(TapeSurfaceVariant)
+                .border(1.dp, TapeOutline, RoundedCornerShape(14.dp))
                 .onSizeChanged { containerSize = it }
                 .pointerInput(Unit) {
                     detectTransformGestures { _, pan, zoom, _ ->
@@ -254,16 +252,16 @@ private fun SynchronizedPhotoComparison(
         }
         Spacer(Modifier.height(8.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(currentType.label, color = TapeTextMuted, style = tabularBody)
-            Text(pastType.label, color = TapeTextMuted, style = tabularBody)
+            Text(currentType.label, color = TapeTextMuted, style = TapeType.CaptionStrong)
+            Text(pastType.label, color = TapeTextMuted, style = TapeType.CaptionStrong)
         }
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(6.dp))
         Text(
             "Pellizca para zoom y arrastra para mover. Ambas fotos se mueven sincronizadas.",
             color = TapeTextMuted,
-            style = tabularBody,
+            style = TapeType.Body,
         )
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
             RowButton(
                 text = "Restablecer",
@@ -274,8 +272,9 @@ private fun SynchronizedPhotoComparison(
                 modifier = Modifier.weight(1f),
             )
             RowButton(text = "Abrir actual", onClick = onOpenCurrent, modifier = Modifier.weight(1f))
-            RowButton(text = "Abrir anterior", onClick = onOpenPast, modifier = Modifier.weight(1f))
         }
+        Spacer(Modifier.height(8.dp))
+        RowButton(text = "Abrir anterior", onClick = onOpenPast, modifier = Modifier.fillMaxWidth())
     }
 }
 

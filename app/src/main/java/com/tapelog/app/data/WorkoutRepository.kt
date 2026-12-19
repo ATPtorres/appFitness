@@ -9,13 +9,18 @@ import com.tapelog.app.data.local.WorkoutExerciseEntity
 import com.tapelog.app.data.local.WorkoutExerciseWithDetails
 import com.tapelog.app.data.local.WorkoutSessionEntity
 import com.tapelog.app.data.local.WorkoutSetEntity
+import com.tapelog.app.domain.CatalogClassification
 import com.tapelog.app.domain.DEFAULT_EXERCISES
+import com.tapelog.app.domain.MAX_EXERCISE_DESCRIPTION_LENGTH
+import com.tapelog.app.domain.SeedExercise
+import com.tapelog.app.domain.V13_CATALOG_CLASSIFICATIONS
 import com.tapelog.app.domain.WorkoutSummary
 import com.tapelog.app.domain.model.ExerciseCategory
 import com.tapelog.app.domain.model.MuscleGroup
 import com.tapelog.app.domain.model.SetDrop
 import com.tapelog.app.domain.model.SetDrops
 import kotlinx.coroutines.flow.Flow
+import java.util.Locale
 
 class WorkoutRepository(
     private val dao: WorkoutDao,
@@ -33,6 +38,7 @@ class WorkoutRepository(
         notes: String = "",
         preferredUnit: String = "KG",
         category: ExerciseCategory = ExerciseCategory.DEFAULT,
+        description: String = "",
     ): Long {
         val cleanName = name.trim()
         require(cleanName.isNotEmpty()) { "Escribe el nombre del ejercicio." }
@@ -42,6 +48,7 @@ class WorkoutRepository(
                 name = cleanName,
                 primaryMuscle = primaryMuscle.name,
                 notes = notes.trim(),
+                description = normalizeDescription(description),
                 preferredUnit = normalizedUnit(preferredUnit),
                 secondaryMuscles = MuscleGroup.toCsv(secondaryMuscles.filter { it != primaryMuscle }),
                 category = category.name,
@@ -49,7 +56,7 @@ class WorkoutRepository(
         )
     }
 
-    /** Actualiza nombre, músculos, categoría y unidad sin perder el historial asociado al ejercicio. */
+    /** Actualiza nombre, músculos, descripción, categoría y unidad sin perder el historial asociado al ejercicio. */
     suspend fun updateExercise(
         exercise: ExerciseEntity,
         name: String,
@@ -57,6 +64,7 @@ class WorkoutRepository(
         secondaryMuscles: List<MuscleGroup>,
         preferredUnit: String,
         category: ExerciseCategory,
+        description: String = exercise.description,
     ) {
         val cleanName = name.trim()
         require(cleanName.isNotEmpty()) { "Escribe el nombre del ejercicio." }
@@ -66,6 +74,7 @@ class WorkoutRepository(
                 name = cleanName,
                 primaryMuscle = primaryMuscle.name,
                 secondaryMuscles = MuscleGroup.toCsv(secondaryMuscles.filter { it != primaryMuscle }),
+                description = normalizeDescription(description),
                 preferredUnit = normalizedUnit(preferredUnit),
                 category = category.name,
             )
@@ -81,22 +90,67 @@ class WorkoutRepository(
      *
      * Se llama al arrancar. La comprobación usa [WorkoutDao.allExercises], que **sí** incluye
      * los archivados: si el usuario archivó todo su catálogo no se vuelve a sembrar.
-     * Es idempotente: una segunda llamada sobre una tabla no vacía no inserta nada.
+     * Si ya hay filas, sincroniza el catálogo de fábrica de forma conservadora:
+     * - solo empareja filas por nombre normalizado (trim + minúsculas),
+     * - rellena la descripción únicamente si está vacía,
+     * - corrige músculo principal, secundarios y categoría solo si la fila aún conserva
+     *   exactamente el valor de fábrica anterior (v13),
+     * - nunca toca notas, archivo, unidad preferida, id, nombre ni filas personalizadas.
+     * Es idempotente: una segunda llamada sin cambios no escribe nada.
      */
     suspend fun ensureDefaultCatalog() {
-        if (dao.allExercises().isNotEmpty()) return
-        database.withTransaction {
-            DEFAULT_EXERCISES.forEach { seed ->
-                dao.insertExercise(
-                    ExerciseEntity(
-                        name = seed.name,
-                        primaryMuscle = seed.primary.name,
-                        secondaryMuscles = MuscleGroup.toCsv(seed.secondary),
-                        category = seed.category.name,
-                    ),
-                )
+        val existing = dao.allExercises()
+        if (existing.isEmpty()) {
+            database.withTransaction {
+                DEFAULT_EXERCISES.forEach { seed -> dao.insertExercise(seed.toEntity()) }
             }
+            return
         }
+        syncDefaultCatalog(existing)
+    }
+
+    private suspend fun syncDefaultCatalog(existing: List<ExerciseEntity>) {
+        val seedsByName = DEFAULT_EXERCISES.associateBy { normalizeExerciseName(it.name) }
+        val updates = existing.mapNotNull { entity ->
+            val seed = seedsByName[normalizeExerciseName(entity.name)] ?: return@mapNotNull null
+            val previous = V13_CATALOG_CLASSIFICATIONS[seed.name]
+                ?: CatalogClassification(seed.primary, seed.secondary, seed.category)
+            var updated = entity
+            if (updated.primaryMuscle == previous.primary.name) {
+                updated = updated.copy(primaryMuscle = seed.primary.name)
+            }
+            if (updated.secondaryMuscles == MuscleGroup.toCsv(previous.secondary)) {
+                updated = updated.copy(secondaryMuscles = MuscleGroup.toCsv(seed.secondary))
+            }
+            if (updated.category == previous.category.name) {
+                updated = updated.copy(category = seed.category.name)
+            }
+            if (updated.description.isBlank()) {
+                updated = updated.copy(description = seed.description)
+            }
+            updated.takeIf { it != entity }
+        }
+        if (updates.isEmpty()) return
+        database.withTransaction { updates.forEach { dao.updateExercise(it) } }
+    }
+
+    private fun SeedExercise.toEntity() = ExerciseEntity(
+        name = name,
+        primaryMuscle = primary.name,
+        secondaryMuscles = MuscleGroup.toCsv(secondary),
+        description = description,
+        category = category.name,
+    )
+
+    private fun normalizeExerciseName(value: String): String =
+        value.trim().replace(Regex("\\s+"), " ").lowercase(Locale.ROOT)
+
+    private fun normalizeDescription(value: String): String {
+        val clean = value.trim()
+        require(clean.length <= MAX_EXERCISE_DESCRIPTION_LENGTH) {
+            "La descripción no puede superar $MAX_EXERCISE_DESCRIPTION_LENGTH caracteres."
+        }
+        return clean
     }
 
     suspend fun startSession(unit: String): Long = database.withTransaction {

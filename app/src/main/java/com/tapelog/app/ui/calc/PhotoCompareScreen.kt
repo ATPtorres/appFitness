@@ -1,8 +1,12 @@
 package com.tapelog.app.ui.calc
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -10,30 +14,38 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil.compose.AsyncImage
 import com.tapelog.app.TapelogApp
 import com.tapelog.app.core.Format
-import com.tapelog.app.core.TapeTextMuted
-import com.tapelog.app.core.tabularBody
+import com.tapelog.app.core.TapeElevated
+import com.tapelog.app.core.TapeOutline
+import com.tapelog.app.core.TapeSurface
+import com.tapelog.app.core.TapeText
+import com.tapelog.app.core.TapeTextSecondary
+import com.tapelog.app.core.TapeType
 import com.tapelog.app.data.local.RecordWithPhotos
+import com.tapelog.app.ui.common.PhotoThumb
 import com.tapelog.app.ui.common.ScreenScaffold
 import com.tapelog.app.ui.common.SectionCard
 
@@ -64,47 +76,112 @@ fun PhotoCompareScreen(onBack: () -> Unit, onOpenPhoto: (Long) -> Unit) {
 
     ScreenScaffold(title = "Comparador de fotos", onBack = onBack) { padding ->
         LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding).padding(14.dp),
+            modifier = Modifier.fillMaxSize().padding(padding),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
                 SectionCard(title = "Selección") {
-                    RecordPhotoPicker("Fecha A", sorted, idA, { idA = it; idxA = 0 },
-                        a?.photos?.size ?: 0, idxA, { idxA = it })
-                    Spacer(Modifier.height(8.dp))
-                    RecordPhotoPicker("Fecha B", sorted, idB, { idB = it; idxB = 0 },
-                        b?.photos?.size ?: 0, idxB, { idxB = it })
+                    RecordPhotoPicker(
+                        label = "Fecha A",
+                        records = sorted,
+                        selectedId = idA,
+                        onPickRecord = { idA = it; idxA = 0 },
+                        photoCount = a?.photos?.size ?: 0,
+                        selectedPhotoIdx = idxA,
+                        onPickPhoto = { idxA = it },
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    RecordPhotoPicker(
+                        label = "Fecha B",
+                        records = sorted,
+                        selectedId = idB,
+                        onPickRecord = { idB = it; idxB = 0 },
+                        photoCount = b?.photos?.size ?: 0,
+                        selectedPhotoIdx = idxB,
+                        onPickPhoto = { idxB = it },
+                    )
                 }
             }
             item {
                 SectionCard {
-                    Row {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Column(Modifier.weight(1f)) {
-                            Text(a?.let { Format.date(it.record.timestamp) } ?: "—", color = TapeTextMuted, style = tabularBody)
+                            Text(
+                                a?.let { Format.date(it.record.timestamp) } ?: "—",
+                                color = TapeTextSecondary,
+                                style = TapeType.Label,
+                            )
+                            Spacer(Modifier.height(8.dp))
                             if (photoA != null) {
-                                AsyncImage(
-                                    model = container.photoManager.resolve(photoA.relativePath),
-                                    contentDescription = "Foto A",
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxWidth().height(220.dp).clickable { onOpenPhoto(photoA.id) },
+                                PhotoThumb(
+                                    filePath = photoA.relativePath,
+                                    onClick = { onOpenPhoto(photoA.id) },
+                                    modifier = Modifier.fillMaxWidth().height(180.dp),
                                 )
-                            } else Text("Sin foto disponible", color = TapeTextMuted, style = tabularBody)
+                            } else {
+                                EmptyPhotoBox()
+                            }
                         }
                         Column(Modifier.weight(1f)) {
-                            Text(b?.let { Format.date(it.record.timestamp) } ?: "—", color = TapeTextMuted, style = tabularBody)
+                            Text(
+                                b?.let { Format.date(it.record.timestamp) } ?: "—",
+                                color = TapeTextSecondary,
+                                style = TapeType.Label,
+                            )
+                            Spacer(Modifier.height(8.dp))
                             if (photoB != null) {
-                                AsyncImage(
-                                    model = container.photoManager.resolve(photoB.relativePath),
-                                    contentDescription = "Foto B",
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxWidth().height(220.dp).clickable { onOpenPhoto(photoB.id) },
+                                PhotoThumb(
+                                    filePath = photoB.relativePath,
+                                    onClick = { onOpenPhoto(photoB.id) },
+                                    modifier = Modifier.fillMaxWidth().height(180.dp),
                                 )
-                            } else Text("Sin foto disponible", color = TapeTextMuted, style = tabularBody)
+                            } else {
+                                EmptyPhotoBox()
+                            }
                         }
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun EmptyPhotoBox() {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(180.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(TapeElevated)
+            .border(1.dp, TapeOutline, RoundedCornerShape(12.dp))
+            .padding(12.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            "Sin foto disponible",
+            color = TapeTextSecondary,
+            style = TapeType.Caption,
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
+@Composable
+private fun SelectFieldRow(text: String, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(TapeSurface)
+            .border(1.dp, TapeOutline, RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(text, color = TapeText, style = TapeType.BodyStrong, modifier = Modifier.weight(1f))
+        Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = TapeTextSecondary)
     }
 }
 
@@ -120,22 +197,38 @@ private fun RecordPhotoPicker(
 ) {
     var recordMenu by remember { mutableStateOf(false) }
     var photoMenu by remember { mutableStateOf(false) }
-    Column {
-        Text(label, color = TapeTextMuted, style = tabularBody)
-        TextButton(onClick = { recordMenu = true }) { Text(records.firstOrNull { it.record.id == selectedId }
-            ?.let { Format.dateTime(it.record.timestamp) } ?: "Sin registros") }
-        DropdownMenu(expanded = recordMenu, onDismissRequest = { recordMenu = false }) {
-            records.sortedByDescending { it.record.timestamp }.forEach { rwp ->
-                DropdownMenuItem(text = { Text(Format.dateTime(rwp.record.timestamp)) }, onClick = {
-                    onPickRecord(rwp.record.id); recordMenu = false
-                })
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(label, color = TapeTextSecondary, style = TapeType.Label)
+        Box(Modifier.fillMaxWidth()) {
+            SelectFieldRow(
+                text = records.firstOrNull { it.record.id == selectedId }
+                    ?.let { Format.dateTime(it.record.timestamp) } ?: "Sin registros",
+                onClick = { recordMenu = true },
+            )
+            DropdownMenu(expanded = recordMenu, onDismissRequest = { recordMenu = false }) {
+                records.sortedByDescending { it.record.timestamp }.forEach { rwp ->
+                    DropdownMenuItem(
+                        text = { Text(Format.dateTime(rwp.record.timestamp), style = TapeType.Body) },
+                        onClick = {
+                            onPickRecord(rwp.record.id); recordMenu = false
+                        },
+                    )
+                }
             }
         }
         if (photoCount > 0) {
-            TextButton(onClick = { photoMenu = true }) { Text("Foto ${selectedPhotoIdx + 1} de $photoCount") }
-            DropdownMenu(expanded = photoMenu, onDismissRequest = { photoMenu = false }) {
-                (0 until photoCount).forEach { i ->
-                    DropdownMenuItem(text = { Text("Foto ${i + 1}") }, onClick = { onPickPhoto(i); photoMenu = false })
+            Box(Modifier.fillMaxWidth()) {
+                SelectFieldRow(
+                    text = "Foto ${selectedPhotoIdx + 1} de $photoCount",
+                    onClick = { photoMenu = true },
+                )
+                DropdownMenu(expanded = photoMenu, onDismissRequest = { photoMenu = false }) {
+                    (0 until photoCount).forEach { i ->
+                        DropdownMenuItem(
+                            text = { Text("Foto ${i + 1}", style = TapeType.Body) },
+                            onClick = { onPickPhoto(i); photoMenu = false },
+                        )
+                    }
                 }
             }
         }

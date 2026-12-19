@@ -136,7 +136,39 @@ class WorkoutViewModel(
         routineRepository.toggleSuperset(routineId, itemId)
     }
 
+    /** Reordena los ejercicios de una rutina (drag & drop) con los ids en su nuevo orden. */
+    fun reorderRoutineExercises(routineId: Long, orderedIds: List<Long>) = launchAction {
+        routineRepository.reorder(routineId, orderedIds)
+    }
+
     fun deleteRoutine(id: Long) = launchAction { routineRepository.deleteRoutine(id) }
+
+    fun renameRoutine(id: Long, name: String, notes: String) = launchAction {
+        routineRepository.renameRoutine(id, name, notes)
+    }
+
+    /** Guarda la configuración (series, reps, peso, descanso, modo) de un ejercicio de rutina. */
+    fun updateRoutineExercise(
+        item: WorkoutRoutineExerciseEntity,
+        sets: Int,
+        reps: String,
+        displayWeight: Double?,
+        unit: String,
+        restSeconds: Int,
+        targetType: String = WorkoutSetEntity.TYPE_REPS,
+        targetDurationSeconds: Int? = null,
+    ) = launchAction {
+        val weightKg = displayWeight?.let { if (unit == "LB") it / 2.2046226218 else it }
+        routineRepository.updateRoutineExercise(
+            item,
+            sets = sets,
+            reps = reps,
+            weightKg = weightKg,
+            restSeconds = restSeconds,
+            targetType = targetType,
+            targetDurationSeconds = targetDurationSeconds,
+        )
+    }
 
     // Carpetas de rutinas
     fun createFolder(name: String) = launchAction { routineRepository.createFolder(name) }
@@ -197,8 +229,9 @@ class WorkoutViewModel(
         notes: String = "",
         preferredUnit: String = _state.value.preferredUnit.name,
         category: ExerciseCategory = ExerciseCategory.DEFAULT,
+        description: String = "",
     ) = launchAction {
-        repository.createExercise(name, muscle, secondaryMuscles, notes, preferredUnit, category)
+        repository.createExercise(name, muscle, secondaryMuscles, notes, preferredUnit, category, description)
         refresh()
     }
 
@@ -209,8 +242,9 @@ class WorkoutViewModel(
         secondaryMuscles: List<MuscleGroup>,
         preferredUnit: String,
         category: ExerciseCategory,
+        description: String = exercise.description,
     ) = launchAction {
-        repository.updateExercise(exercise, name, muscle, secondaryMuscles, preferredUnit, category)
+        repository.updateExercise(exercise, name, muscle, secondaryMuscles, preferredUnit, category, description)
         refresh()
     }
 

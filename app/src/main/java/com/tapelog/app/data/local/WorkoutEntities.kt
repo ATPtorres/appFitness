@@ -29,6 +29,8 @@ data class ExerciseEntity(
     @ColumnInfo(defaultValue = "'KG'") val preferredUnit: String = "KG",
     /** Identificadores de músculos secundarios separados por comas. */
     @ColumnInfo(defaultValue = "''") val secondaryMuscles: String = "",
+    /** Descripción editable: materiales, ejecución y cómo registrar el peso. */
+    @ColumnInfo(defaultValue = "''") val description: String = "",
     /** Identificador estable de [ExerciseCategory]; obligatorio desde la versión 11. */
     @ColumnInfo(defaultValue = "'GYM'") val category: String = ExerciseCategory.DEFAULT.name,
 ) {

@@ -17,23 +17,22 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.tapelog.app.TapelogApp
 import com.tapelog.app.core.Format
+import com.tapelog.app.core.TapeCard
 import com.tapelog.app.core.TapeGreen
 import com.tapelog.app.core.TapeOutline
 import com.tapelog.app.core.TapeRed
-import com.tapelog.app.core.TapeSurfaceVariant
 import com.tapelog.app.core.TapeText
 import com.tapelog.app.core.TapeTextMuted
+import com.tapelog.app.core.TapeType
 import com.tapelog.app.core.TapeYellow
-import com.tapelog.app.core.tabularBody
 import com.tapelog.app.data.local.MeasurementRecordEntity
 import com.tapelog.app.domain.calc.BodySnapshot
 import com.tapelog.app.domain.calc.RecompositionAnalyzer
@@ -67,7 +66,7 @@ fun RecompositionScreen(onBack: () -> Unit) {
 
     ScreenScaffold(title = "Analizador de recomposición", onBack = onBack) { padding ->
         LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding).padding(14.dp),
+            modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (result == null || start == null || current == null) {
@@ -76,7 +75,7 @@ fun RecompositionScreen(onBack: () -> Unit) {
                         Text(
                             "Necesitas al menos dos registros con peso y % de grasa. El % sale del método de la Marina o de un valor manual.",
                             color = TapeTextMuted,
-                            style = tabularBody,
+                            style = TapeType.Body,
                         )
                     }
                 }
@@ -95,7 +94,7 @@ fun RecompositionScreen(onBack: () -> Unit) {
                                 "Un déficit moderado, proteína suficiente y entrenamiento de fuerza favorecen este resultado. " +
                                 "Las variaciones de una semana a otra pueden ser ruido de medición: compara tendencias.",
                             color = TapeTextMuted,
-                            style = tabularBody,
+                            style = TapeType.Body,
                         )
                     }
                 }
@@ -109,14 +108,15 @@ fun RecompositionScreen(onBack: () -> Unit) {
 private fun SnapshotCard(title: String, record: SnapshotRecord, modifier: Modifier = Modifier) {
     Card(
         modifier = modifier,
-        colors = CardDefaults.cardColors(containerColor = TapeSurfaceVariant),
-        shape = RoundedCornerShape(10.dp),
+        colors = CardDefaults.cardColors(containerColor = TapeCard),
+        shape = RoundedCornerShape(14.dp),
         border = BorderStroke(1.dp, TapeOutline),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
-        Column(Modifier.padding(12.dp)) {
-            Text(title, color = TapeYellow, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-            Text(Format.date(record.timestamp), color = TapeTextMuted, fontSize = 10.sp)
-            Spacer(Modifier.height(8.dp))
+        Column(Modifier.padding(14.dp)) {
+            Text(title, color = TapeYellow, style = TapeType.Overline)
+            Text(Format.date(record.timestamp), color = TapeTextMuted, style = TapeType.Caption)
+            Spacer(Modifier.height(10.dp))
             MetricLine("Peso", "${Format.num(record.snapshot.weightKg)} kg")
             MetricLine("% grasa", "${Format.num(record.snapshot.bodyFatPct)} %")
             MetricLine("Masa grasa", "${Format.num(record.snapshot.fatMassKg)} kg")
@@ -127,9 +127,12 @@ private fun SnapshotCard(title: String, record: SnapshotRecord, modifier: Modifi
 
 @Composable
 private fun MetricLine(label: String, value: String) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
-        Text(label, color = TapeTextMuted, fontSize = 11.sp, modifier = Modifier.weight(1f))
-        Text(value, color = TapeText, style = tabularBody, fontSize = 12.sp)
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, color = TapeTextMuted, style = TapeType.Caption, modifier = Modifier.weight(1f))
+        Text(value, color = TapeText, style = TapeType.NumericSmall)
     }
 }
 
@@ -144,7 +147,7 @@ private fun ResultCard(result: RecompositionResult) {
                 else -> "Cambios de composición entre el inicio y el último registro."
             },
             color = TapeText,
-            style = tabularBody,
+            style = TapeType.Body,
         )
         Spacer(Modifier.height(12.dp))
         ChangeRow("Grasa perdida", result.fatLostKg, improvement = true)
@@ -153,7 +156,7 @@ private fun ResultCard(result: RecompositionResult) {
         ChangeRow("Masa magra perdida", result.leanLostKg, improvement = false)
         if (result.fatLostKg == 0.0 && result.fatGainedKg == 0.0 && result.leanGainedKg == 0.0 && result.leanLostKg == 0.0) {
             Spacer(Modifier.height(8.dp))
-            Text("Sin cambios medibles entre ambos registros.", color = TapeTextMuted, style = tabularBody)
+            Text("Sin cambios medibles entre ambos registros.", color = TapeTextMuted, style = TapeType.Body)
         }
     }
 }
@@ -161,8 +164,11 @@ private fun ResultCard(result: RecompositionResult) {
 @Composable
 private fun ChangeRow(label: String, value: Double, improvement: Boolean) {
     val hasValue = value > 0.0001
-    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-        Text(label, color = TapeTextMuted, style = tabularBody, modifier = Modifier.weight(1f))
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, color = TapeTextMuted, style = TapeType.Body, modifier = Modifier.weight(1f))
         Text(
             if (hasValue) "${Format.num(value)} kg" else "--",
             color = when {
@@ -170,8 +176,7 @@ private fun ChangeRow(label: String, value: Double, improvement: Boolean) {
                 improvement -> TapeGreen
                 else -> TapeRed
             },
-            style = tabularBody,
-            fontWeight = FontWeight.Medium,
+            style = TapeType.Numeric,
         )
     }
 }

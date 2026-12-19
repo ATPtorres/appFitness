@@ -15,6 +15,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -43,7 +44,14 @@ fun PhotoViewerScreen(photoId: Long, onBack: () -> Unit) {
     }
 
     ScreenScaffold(title = "Foto de progreso", onBack = onBack) { padding ->
-        Box(Modifier.fillMaxSize().background(TapeBg).padding(padding), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(TapeBg)
+                .padding(padding)
+                .clipToBounds(),
+            contentAlignment = Alignment.Center,
+        ) {
             val path = relativePath
             if (path != null) {
                 AsyncImage(

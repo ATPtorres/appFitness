@@ -11,17 +11,23 @@ import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -31,7 +37,12 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.tapelog.app.TapelogApp
 import com.tapelog.app.core.TapeBg
+import com.tapelog.app.core.TapeOnYellow
+import com.tapelog.app.core.TapeOutline
 import com.tapelog.app.core.TapeSurface
+import com.tapelog.app.core.TapeTextSecondary
+import com.tapelog.app.core.TapeType
+import com.tapelog.app.core.TapeYellow
 import com.tapelog.app.domain.ProgressMetric
 import com.tapelog.app.ui.analytics.AnalyticsScreen
 import com.tapelog.app.ui.calc.CaloriesCalcScreen
@@ -105,14 +116,37 @@ fun AppNavHost(
     Scaffold(
         containerColor = TapeBg,
         bottomBar = {
-            NavigationBar(containerColor = TapeSurface) {
-                tabs.forEach { tab ->
-                    NavigationBarItem(
-                        selected = currentRoute == tab.route,
-                        onClick = { TabNavigator.navigate(navController, tab.route, currentRoute) },
-                        icon = { Icon(tab.icon, contentDescription = tab.label) },
-                        label = { Text(tab.label) },
-                    )
+            Column {
+                HorizontalDivider(thickness = 1.dp, color = TapeOutline)
+                NavigationBar(
+                    containerColor = TapeSurface,
+                    tonalElevation = 0.dp,
+                ) {
+                    tabs.forEach { tab ->
+                        val selected = currentRoute == tab.route
+                        NavigationBarItem(
+                            selected = selected,
+                            onClick = { TabNavigator.navigate(navController, tab.route, currentRoute) },
+                            icon = { Icon(tab.icon, contentDescription = tab.label) },
+                            label = {
+                                Text(
+                                    tab.label,
+                                    style = TapeType.CaptionStrong.copy(fontSize = 10.sp),
+                                    maxLines = 1,
+                                )
+                            },
+                            alwaysShowLabel = true,
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = TapeOnYellow,
+                                selectedTextColor = TapeYellow,
+                                indicatorColor = TapeYellow,
+                                unselectedIconColor = TapeTextSecondary,
+                                unselectedTextColor = TapeTextSecondary,
+                                disabledIconColor = TapeTextSecondary.copy(alpha = 0.4f),
+                                disabledTextColor = TapeTextSecondary.copy(alpha = 0.4f),
+                            ),
+                        )
+                    }
                 }
             }
         },
@@ -156,6 +190,7 @@ fun AppNavHost(
             }
             composable(Routes.DASHBOARD) {
                 DashboardScreen(
+                    onStartWorkout = { navController.navigate(Routes.WORKOUT_ACTIVE) { launchSingleTop = true } },
                     onNewRecord = { navController.navigate(Routes.edit(0)) },
                     onOpenHistory = { navController.navigate(Routes.HISTORY) },
                     onOpenCompare = { navController.navigate(Routes.COMPARE) },

@@ -69,7 +69,7 @@ data class PhotoDto(
 data class StrengthRecordDto(val id: Long, val timestamp: Long, val squat1rmKg: Double? = null, val bench1rmKg: Double? = null, val deadlift1rmKg: Double? = null, val note: String = "")
 
 @Serializable
-data class ExerciseDto(val id: Long, val name: String, val primaryMuscle: String? = null, val notes: String = "", val isArchived: Boolean = false, val createdAt: Long, val preferredUnit: String = "KG", val secondaryMuscles: String = "", val category: String = "GYM")
+data class ExerciseDto(val id: Long, val name: String, val primaryMuscle: String? = null, val notes: String = "", val isArchived: Boolean = false, val createdAt: Long, val preferredUnit: String = "KG", val secondaryMuscles: String = "", val category: String = "GYM", val description: String = "")
 
 @Serializable
 data class WorkoutSessionDto(val id: Long, val startedAt: Long, val endedAt: Long? = null, val status: String, val unit: String, val notes: String = "", val pausedAt: Long? = null, val totalPausedMillis: Long = 0, val restEndAt: Long? = null, val restRemainingMillis: Long? = null)
@@ -143,7 +143,7 @@ class BackupManager(
                 PhotoDto(photo.recordId, photo.relativePath.substringAfterLast('/'), photo.createdAt, photo.photoType)
             },
             exercises = workoutRepository.allExercisesForBackup().map {
-                ExerciseDto(it.id, it.name, it.muscleGroup.name, it.notes, it.isArchived, it.createdAt, it.preferredUnit, it.secondaryMuscles, it.exerciseCategory.name)
+                ExerciseDto(it.id, it.name, it.muscleGroup.name, it.notes, it.isArchived, it.createdAt, it.preferredUnit, it.secondaryMuscles, it.exerciseCategory.name, it.description)
             },
             workoutSessions = workoutRepository.allSessionsForBackup().map {
                 WorkoutSessionDto(it.id, it.startedAt, it.endedAt, it.status, it.unit, it.notes, it.pausedAt, it.totalPausedMillis, it.restEndAt, it.restRemainingMillis)
@@ -257,7 +257,7 @@ class BackupManager(
             require(sessionIds.all { it > 0 } && sessionIds.toSet().size == sessionIds.size) { "IDs de sesiones inválidos o duplicados." }
             require(sessionExerciseIds.all { it > 0 } && sessionExerciseIds.toSet().size == sessionExerciseIds.size) { "IDs de ejercicios de sesión inválidos o duplicados." }
             require(setIds.all { it > 0 } && setIds.toSet().size == setIds.size) { "IDs de series inválidos o duplicados." }
-            require(dto.exercises.all { it.name.isNotBlank() && it.name.length <= 80 && it.preferredUnit in setOf("KG", "LB") && isValidMuscleCsv(it.secondaryMuscles) }) { "Nombres de ejercicios inválidos." }
+            require(dto.exercises.all { it.name.isNotBlank() && it.name.length <= 80 && it.preferredUnit in setOf("KG", "LB") && isValidMuscleCsv(it.secondaryMuscles) && it.description.length <= 4000 }) { "Nombres de ejercicios inválidos." }
             require(dto.workoutSessions.all {
                 it.startedAt > 0 && (it.endedAt == null || it.endedAt >= it.startedAt) &&
                     it.status in setOf("ACTIVE", "COMPLETED") && it.unit in setOf("KG", "LB") &&
@@ -349,6 +349,7 @@ class BackupManager(
                                 legacyExerciseUnits[it.id] ?: "KG"
                             },
                             secondaryMuscles = MuscleGroup.toCsv(MuscleGroup.fromCsv(it.secondaryMuscles)),
+                            description = it.description.trim(),
                             category = if (dto.version >= 9) {
                                 ExerciseCategory.fromLegacy(it.category).name
                             } else {
@@ -435,6 +436,8 @@ class BackupManager(
             if (dto.version < 3) {
                 workoutRoutineRepository.restore(emptyList(), emptyList(), emptyList())
             }
+            // Rellena descripciones de fábrica ausentes en respaldos antiguos sin pisar las propias.
+            workoutRepository.ensureDefaultCatalog()
             val activeSession = workoutRepository.activeSession()
             if (activeSession?.restEndAt != null && activeSession.pausedAt == null) {
                 RestTimerNotifications.schedule(context, activeSession.id, activeSession.restEndAt)

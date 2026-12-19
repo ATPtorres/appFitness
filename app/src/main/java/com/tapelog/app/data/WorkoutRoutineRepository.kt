@@ -133,6 +133,46 @@ class WorkoutRoutineRepository(
         touch(routineId)
     }
 
+    /**
+     * Editar la configuración de un ejercicio dentro de una rutina:
+     * series, reps, peso sugerido, descanso y modo (reps o tiempo).
+     */
+    suspend fun updateRoutineExercise(
+        item: WorkoutRoutineExerciseEntity,
+        sets: Int,
+        reps: String,
+        weightKg: Double?,
+        restSeconds: Int,
+        targetType: String = WorkoutSetEntity.TYPE_REPS,
+        targetDurationSeconds: Int? = null,
+    ) {
+        require(routineDao.getRoutine(item.routineId) != null) { "No se encontró la rutina." }
+        require(sets in 1..20) { "Las series deben estar entre 1 y 20." }
+        require(targetType == WorkoutSetEntity.TYPE_REPS || targetType == WorkoutSetEntity.TYPE_TIME) {
+            "El modo de la rutina no es válido."
+        }
+        if (targetType == WorkoutSetEntity.TYPE_TIME) {
+            require(targetDurationSeconds != null && targetDurationSeconds in 1..86_400) {
+                "Indica una duración objetivo entre 1 y 86400 segundos."
+            }
+        } else {
+            require(reps.isNotBlank() && reps.length <= 20) { "Indica un objetivo de repeticiones válido." }
+        }
+        require(weightKg == null || (weightKg.isFinite() && weightKg >= 0.0)) { "Peso sugerido inválido." }
+        require(restSeconds in 0..3600) { "El descanso debe estar entre 0 y 3600 segundos." }
+        routineDao.updateRoutineExercise(
+            item.copy(
+                targetSets = sets,
+                targetReps = if (targetType == WorkoutSetEntity.TYPE_TIME) "" else reps.trim(),
+                suggestedWeightKg = weightKg,
+                restSeconds = restSeconds,
+                targetType = targetType,
+                targetDurationSeconds = targetDurationSeconds.takeIf { targetType == WorkoutSetEntity.TYPE_TIME },
+            )
+        )
+        touch(item.routineId)
+    }
+
     suspend fun toggleSuperset(routineId: Long, itemId: Long) {
         val items = routineDao.exercisesForRoutine(routineId).sortedBy { it.orderIndex }
         val index = items.indexOfFirst { it.id == itemId }
