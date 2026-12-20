@@ -226,6 +226,8 @@ fun RoutineDetailScreen(
             entries = routine.muscleVolume,
             primaryWeight = state.primaryMuscleWeight,
             secondaryWeight = state.secondaryMuscleWeight,
+            includeIndirect = state.includeIndirectMuscleVolume,
+            onIncludeIndirectChange = vm::setIncludeIndirectMuscleVolume,
             onDismiss = { showVolume = false },
         )
     }

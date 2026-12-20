@@ -1,5 +1,8 @@
 ﻿package com.tapelog.app.ui.workout
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -42,7 +45,9 @@ import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -71,6 +76,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -97,6 +103,7 @@ import com.tapelog.app.data.local.WorkoutSetEntity
 import com.tapelog.app.domain.MuscleVolumeEntry
 import com.tapelog.app.domain.MuscleVolumeWeighting
 import com.tapelog.app.domain.RoutineDurationEstimator
+import com.tapelog.app.domain.RoutinePlainTextExporter
 import com.tapelog.app.domain.WorkoutReordering
 import com.tapelog.app.domain.model.MuscleGroup
 import com.tapelog.app.domain.model.WeightUnit
@@ -145,6 +152,8 @@ fun WorkoutRoutinesScreen(
     var folderSummaryTarget by remember { mutableStateOf<RoutineFolderEntity?>(null) }
     var folderVolumeTarget by remember { mutableStateOf<RoutineFolderEntity?>(null) }
     var editRoutineTarget by remember { mutableStateOf<WorkoutRoutineWithExercises?>(null) }
+    var exportRoutineTarget by remember { mutableStateOf<WorkoutRoutineWithExercises?>(null) }
+    var folderExportTarget by remember { mutableStateOf<RoutineFolderEntity?>(null) }
 
     /** Abre el formulario de configuración de un ejercicio de rutina, precargado si es una edición. */
     val openRoutineExerciseConfig = { target: RoutineExerciseTarget, template: WorkoutRoutineExerciseEntity? ->
@@ -181,13 +190,20 @@ fun WorkoutRoutinesScreen(
     val looseRoutines = state.routines.filter { it.routine.folderId == null || it.routine.folderId !in folderIds }
     val selectedFolderName = selectedFolderId?.let { id -> state.folders.firstOrNull { it.id == id }?.name } ?: "Rutinas"
     val selectedRoutines: List<WorkoutRoutineWithExercises> = selectedFolderId?.let { routinesByFolder[it] ?: emptyList() } ?: emptyList()
-    val folderSummaries: Map<Long, FolderSummary> = remember(state.routines, state.exercises, state.primaryMuscleWeight, state.secondaryMuscleWeight) {
+    val folderSummaries: Map<Long, FolderSummary> = remember(
+        state.routines,
+        state.exercises,
+        state.primaryMuscleWeight,
+        state.secondaryMuscleWeight,
+        state.includeIndirectMuscleVolume,
+    ) {
         state.folders.associate { folder ->
             folder.id to buildFolderSummary(
                 routines = routinesByFolder[folder.id].orEmpty(),
                 exercises = state.exercises,
                 primaryWeight = state.primaryMuscleWeight,
                 secondaryWeight = state.secondaryMuscleWeight,
+                includeIndirect = state.includeIndirectMuscleVolume,
             )
         }
     }
@@ -238,6 +254,7 @@ fun WorkoutRoutinesScreen(
                             onSeries = { folderSeriesTarget = folder },
                             onSummary = { folderSummaryTarget = folder },
                             onVolume = { folderVolumeTarget = folder },
+                            onExport = { folderExportTarget = folder },
                             onCreateRoutine = { newRoutineFolderId = folder.id; showCreateRoutine = true },
                             onRename = { renameFolderTarget = folder; renameFolderDraft = folder.name },
                             onDelete = { pendingFolderRemoval = folder },
@@ -260,7 +277,14 @@ fun WorkoutRoutinesScreen(
                     }
                 } else {
                     items(looseRoutines, key = { it.routine.id }) { routine ->
-                        RoutineSquareBlock(routine = routine, onClick = { manageRoutineTarget = routine })
+                        RoutineSquareBlock(
+                            routine = routine,
+                            onClick = { manageRoutineTarget = routine },
+                            onExport = { exportRoutineTarget = routine },
+                            onVolume = { volumeRoutineTarget = routine },
+                            onMove = { moveRoutineTarget = routine },
+                            onDuplicate = { viewModel.duplicateRoutine(routine.routine.id) },
+                        )
                     }
                 }
             } else {
@@ -278,7 +302,14 @@ fun WorkoutRoutinesScreen(
                     }
                 } else {
                     items(selectedRoutines, key = { it.routine.id }) { routine ->
-                        RoutineSquareBlock(routine = routine, onClick = { manageRoutineTarget = routine })
+                        RoutineSquareBlock(
+                            routine = routine,
+                            onClick = { manageRoutineTarget = routine },
+                            onExport = { exportRoutineTarget = routine },
+                            onVolume = { volumeRoutineTarget = routine },
+                            onMove = { moveRoutineTarget = routine },
+                            onDuplicate = { viewModel.duplicateRoutine(routine.routine.id) },
+                        )
                     }
                 }
             }
@@ -353,9 +384,6 @@ fun WorkoutRoutinesScreen(
             onDismiss = { manageRoutineTarget = null },
             onStart = { viewModel.startRoutine(fresh.routine.id); manageRoutineTarget = null; onOpenActive() },
             onAddExercise = { routinePickerFor = fresh.routine.id },
-            onDuplicate = { viewModel.duplicateRoutine(fresh.routine.id) },
-            onVolume = { volumeRoutineTarget = fresh },
-            onMove = { moveRoutineTarget = fresh },
             onDelete = { viewModel.deleteRoutine(fresh.routine.id); manageRoutineTarget = null },
             onRename = { manageRoutineTarget = null; editRoutineTarget = fresh },
             onToggleSuperset = { templateId -> viewModel.toggleRoutineSuperset(fresh.routine.id, templateId) },
@@ -496,7 +524,21 @@ fun WorkoutRoutinesScreen(
     }
 
     volumeRoutineTarget?.let { routine ->
-        MuscleVolumeDialog(title = "Volumen de «${routine.routine.name}»", entries = routineMuscleVolume(routine = routine, exercises = state.exercises, primaryWeight = state.primaryMuscleWeight, secondaryWeight = state.secondaryMuscleWeight), primaryWeight = state.primaryMuscleWeight, secondaryWeight = state.secondaryMuscleWeight, onDismiss = { volumeRoutineTarget = null })
+        MuscleVolumeDialog(
+            title = "Volumen de «${routine.routine.name}»",
+            entries = routineMuscleVolume(
+                routine = routine,
+                exercises = state.exercises,
+                primaryWeight = state.primaryMuscleWeight,
+                secondaryWeight = state.secondaryMuscleWeight,
+                includeIndirect = state.includeIndirectMuscleVolume,
+            ),
+            primaryWeight = state.primaryMuscleWeight,
+            secondaryWeight = state.secondaryMuscleWeight,
+            includeIndirect = state.includeIndirectMuscleVolume,
+            onIncludeIndirectChange = viewModel::setIncludeIndirectMuscleVolume,
+            onDismiss = { volumeRoutineTarget = null },
+        )
     }
 
     folderSeriesTarget?.let { folder ->
@@ -521,7 +563,42 @@ fun WorkoutRoutinesScreen(
             entries = folderSummaries[folder.id]?.volume ?: emptyList(),
             primaryWeight = state.primaryMuscleWeight,
             secondaryWeight = state.secondaryMuscleWeight,
+            includeIndirect = state.includeIndirectMuscleVolume,
+            onIncludeIndirectChange = viewModel::setIncludeIndirectMuscleVolume,
             onDismiss = { folderVolumeTarget = null },
+        )
+    }
+
+    exportRoutineTarget?.let { routine ->
+        val fresh = state.routines.firstOrNull { it.routine.id == routine.routine.id } ?: routine
+        val exportText = RoutinePlainTextExporter.routineText(
+            routine = fresh,
+            exercises = state.exercises,
+            primaryWeight = state.primaryMuscleWeight,
+            secondaryWeight = state.secondaryMuscleWeight,
+            includeIndirect = state.includeIndirectMuscleVolume,
+        )
+        ExportTextDialog(
+            title = "Exportar rutina",
+            text = exportText,
+            onDismiss = { exportRoutineTarget = null },
+        )
+    }
+
+    folderExportTarget?.let { folder ->
+        val fresh = state.folders.firstOrNull { it.id == folder.id } ?: folder
+        val exportText = RoutinePlainTextExporter.folderText(
+            folderName = fresh.name,
+            routines = routinesByFolder[fresh.id].orEmpty(),
+            exercises = state.exercises,
+            primaryWeight = state.primaryMuscleWeight,
+            secondaryWeight = state.secondaryMuscleWeight,
+            includeIndirect = state.includeIndirectMuscleVolume,
+        )
+        ExportTextDialog(
+            title = "Exportar carpeta",
+            text = exportText,
+            onDismiss = { folderExportTarget = null },
         )
     }
 
@@ -546,6 +623,7 @@ private fun FolderBlock(
     onSeries: () -> Unit,
     onSummary: () -> Unit,
     onVolume: () -> Unit,
+    onExport: () -> Unit,
     onCreateRoutine: () -> Unit,
     onRename: () -> Unit,
     onDelete: () -> Unit,
@@ -597,24 +675,9 @@ private fun FolderBlock(
                         onClick = { menuOpen = false; onSummary() },
                     )
                     DropdownMenuItem(
-                        text = { Text("Nueva rutina aquí") },
-                        leadingIcon = { Icon(Icons.Default.Add, contentDescription = null) },
-                        onClick = { menuOpen = false; onCreateRoutine() },
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Renombrar") },
-                        leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) },
-                        onClick = { menuOpen = false; onRename() },
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Volumen ponderado") },
-                        leadingIcon = { Icon(Icons.Default.BarChart, contentDescription = null) },
-                        onClick = { menuOpen = false; onVolume() },
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Resumen de la carpeta") },
-                        leadingIcon = { Icon(Icons.Default.Info, contentDescription = null) },
-                        onClick = { menuOpen = false; onSummary() },
+                        text = { Text("Exportar rutinas completas (texto plano)") },
+                        leadingIcon = { Icon(Icons.Default.Share, contentDescription = null) },
+                        onClick = { menuOpen = false; onExport() },
                     )
                     DropdownMenuItem(
                         text = { Text("Nueva rutina aquí") },
@@ -638,7 +701,15 @@ private fun FolderBlock(
 }
 
 @Composable
-private fun RoutineSquareBlock(routine: WorkoutRoutineWithExercises, onClick: () -> Unit) {
+private fun RoutineSquareBlock(
+    routine: WorkoutRoutineWithExercises,
+    onClick: () -> Unit,
+    onExport: () -> Unit,
+    onVolume: () -> Unit,
+    onMove: () -> Unit,
+    onDuplicate: () -> Unit,
+) {
+    var menuOpen by remember { mutableStateOf(false) }
     Card(
         modifier = Modifier.fillMaxWidth().aspectRatio(1f).clickable(onClick = onClick),
         colors = CardDefaults.cardColors(containerColor = TapeSurface),
@@ -646,8 +717,38 @@ private fun RoutineSquareBlock(routine: WorkoutRoutineWithExercises, onClick: ()
         border = BorderStroke(1.dp, TapeGreen.copy(alpha = 0.35f)),
     ) {
         Column(Modifier.fillMaxSize().padding(14.dp)) {
-            Box(Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)).background(TapeGreen.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
-                Icon(Icons.Default.PlayArrow, contentDescription = null, tint = TapeGreen, modifier = Modifier.size(20.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                Box(Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)).background(TapeGreen.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Default.PlayArrow, contentDescription = null, tint = TapeGreen, modifier = Modifier.size(20.dp))
+                }
+                Spacer(Modifier.weight(1f))
+                Box {
+                    IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(32.dp)) {
+                        Icon(Icons.Default.MoreVert, contentDescription = "Opciones de la rutina", tint = TapeTextMuted, modifier = Modifier.size(20.dp))
+                    }
+                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        DropdownMenuItem(
+                            text = { Text("Exportar rutina (texto plano)") },
+                            leadingIcon = { Icon(Icons.Default.Share, contentDescription = null) },
+                            onClick = { menuOpen = false; onExport() },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Volumen") },
+                            leadingIcon = { Icon(Icons.Default.BarChart, contentDescription = null) },
+                            onClick = { menuOpen = false; onVolume() },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Mover") },
+                            leadingIcon = { Icon(Icons.Default.FolderOpen, contentDescription = null) },
+                            onClick = { menuOpen = false; onMove() },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Duplicar") },
+                            leadingIcon = { Icon(Icons.Default.ContentCopy, contentDescription = null) },
+                            onClick = { menuOpen = false; onDuplicate() },
+                        )
+                    }
+                }
             }
             Spacer(Modifier.weight(1f))
             Text(routine.routine.name, color = TapeText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -666,9 +767,6 @@ private fun RoutineManageDialog(
     onDismiss: () -> Unit,
     onStart: () -> Unit,
     onAddExercise: () -> Unit,
-    onDuplicate: () -> Unit,
-    onVolume: () -> Unit,
-    onMove: () -> Unit,
     onDelete: () -> Unit,
     onRename: () -> Unit,
     onToggleSuperset: (Long) -> Unit,
@@ -803,11 +901,6 @@ private fun RoutineManageDialog(
                     OutlinedButton(onClick = onAddExercise, modifier = Modifier.weight(1f)) { Text("Añadir ej.") }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    TextButton(onClick = onVolume, modifier = Modifier.weight(1f)) { Text("Volumen") }
-                    TextButton(onClick = onMove, modifier = Modifier.weight(1f)) { Text("Mover") }
-                    TextButton(onClick = onDuplicate, modifier = Modifier.weight(1f)) { Text("Duplicar") }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     TextButton(onClick = onRename, modifier = Modifier.weight(1f)) { Text("Editar rutina") }
                     TextButton(onClick = onDelete, modifier = Modifier.weight(1f)) { Text("Eliminar rutina", color = TapeRed) }
                 }
@@ -822,6 +915,7 @@ private fun routineMuscleVolume(
     exercises: List<com.tapelog.app.data.local.ExerciseEntity>,
     primaryWeight: Double,
     secondaryWeight: Double,
+    includeIndirect: Boolean,
 ): List<com.tapelog.app.domain.MuscleVolumeEntry> {
     val byId = exercises.associateBy { it.id }
     return MuscleVolumeWeighting.routineVolume(
@@ -831,6 +925,7 @@ private fun routineMuscleVolume(
         }.toMap(),
         primaryWeight = primaryWeight,
         secondaryWeight = secondaryWeight,
+        includeIndirect = includeIndirect,
     )
 }
 
@@ -868,13 +963,13 @@ private fun buildFolderSummary(
     exercises: List<ExerciseEntity>,
     primaryWeight: Double,
     secondaryWeight: Double,
+    includeIndirect: Boolean,
 ): FolderSummary {
     if (routines.isEmpty()) return FolderSummary.EMPTY
 
     val byId = exercises.associateBy { it.id }
     val primarySets = mutableMapOf<MuscleGroup, Int>()
     val secondarySets = mutableMapOf<MuscleGroup, Int>()
-    val volumeByMuscle = mutableMapOf<MuscleGroup, Double>()
     var exerciseBlocks = 0
     var sets = 0
     var seconds = 0
@@ -894,9 +989,6 @@ private fun buildFolderSummary(
                     .forEach { muscle -> secondarySets[muscle] = (secondarySets[muscle] ?: 0) + template.targetSets }
             }
         }
-        routineMuscleVolume(routine, exercises, primaryWeight, secondaryWeight).forEach { entry ->
-            volumeByMuscle[entry.muscle] = (volumeByMuscle[entry.muscle] ?: 0.0) + entry.weightedSets
-        }
     }
 
     val muscleSets = (primarySets.keys + secondarySets.keys)
@@ -906,12 +998,16 @@ private fun buildFolderSummary(
                 .thenBy { it.muscle.displayName.lowercase(Locale.ROOT) },
         )
 
-    val volume = volumeByMuscle
-        .map { (muscle, weightedSets) -> MuscleVolumeEntry(muscle, weightedSets) }
-        .sortedWith(
-            compareByDescending<MuscleVolumeEntry> { it.weightedSets }
-                .thenBy { it.muscle.displayName.lowercase(Locale.ROOT) },
-        )
+    val musclesByExercise = exercises.associate { exercise ->
+        exercise.id to (exercise.muscleGroup to exercise.secondaryMuscleGroups)
+    }
+    val volume = MuscleVolumeWeighting.folderVolume(
+        routines = routines,
+        musclesByExercise = musclesByExercise,
+        primaryWeight = primaryWeight,
+        secondaryWeight = secondaryWeight,
+        includeIndirect = includeIndirect,
+    )
 
     return FolderSummary(
         routines = routines.size,
@@ -1059,34 +1155,37 @@ private fun RoutineEditDialog(
     )
 }
 
-/** Diálogo de exportación de rutina en formato de texto plano. */
+/** Diálogo de exportación en formato de texto plano (rutina individual o carpeta completa). */
 @Composable
-private fun RoutineExportDialog(routine: WorkoutRoutineWithExercises, onDismiss: () -> Unit) {
-    val duration = RoutineDurationEstimator.estimateSeconds(routine.exercises)
-    val totalSets = routine.exercises.sumOf { it.targetSets }
-    val totalExercises = routine.exercises.size
-
+private fun ExportTextDialog(
+    title: String,
+    text: String,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    val maxHeight = LocalConfiguration.current.screenHeightDp.dp * 0.55f
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = TapeCard,
         shape = RoundedCornerShape(16.dp),
-        title = { Text("Exportar rutina", style = TapeType.SectionTitle, color = TapeText) },
+        title = { Text(title, style = TapeType.SectionTitle, color = TapeText) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                Text(routine.routine.name, style = TapeType.BodyStrong, color = TapeText, modifier = Modifier.padding(bottom = 4.dp))
-                Text("--------------------------", color = TapeTextMuted, modifier = Modifier.padding(bottom = 4.dp))
-                Text("Ejercicios de la rutina:", style = TapeType.Body, color = TapeText, modifier = Modifier.padding(bottom = 4.dp))
-                routine.exercises.forEach { template ->
-                    Text("- 1 serie · ${template.targetSets} series", color = TapeTextMuted, modifier = Modifier.padding(bottom = 2.dp))
-                }
-                Text(". . .", color = TapeTextMuted, modifier = Modifier.padding(top = 4.dp, bottom = 4.dp))
-                Text("Duración estimada: ${RoutineDurationEstimator.format(duration)}", style = TapeType.Body, color = TapeText, modifier = Modifier.padding(bottom = 4.dp))
-                Text("Series totales: $totalSets", style = TapeType.Body, color = TapeText, modifier = Modifier.padding(bottom = 4.dp))
-                Text("Ejercicios totales: $totalExercises", style = TapeType.Body, color = TapeText, modifier = Modifier.padding(bottom = 4.dp))
-                Text("Volumen en kg: ---", style = TapeType.Body, color = TapeText, modifier = Modifier.padding(bottom = 4.dp))
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = maxHeight)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                Text(text, style = TapeType.Body, color = TapeText)
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Copiar") } },
+        confirmButton = {
+            TextButton(onClick = {
+                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                clipboard.setPrimaryClip(ClipData.newPlainText(title, text))
+                onDismiss()
+            }) { Text("Copiar") }
+        },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
     )
 }

@@ -8,14 +8,14 @@ automática de fotos, análisis de recomposición, ranking natural de FFMI y res
 
 | Elemento | Valor |
 |---|---|
-| Versión de la app | **1.3.0** (`versionCode 4`) |
+| Versión de la app | **1.4.0** (`versionCode 5`) |
 | minSdk / targetSdk / compileSdk | **26 / 35 / 35** |
-| Room | **2.7.2** → esquema **v10** exportado en `app/schemas/` |
-| Respaldo JSON | **v8** (acepta v1–v8) |
+| Room | **2.7.2** → esquema **v14** exportado en `app/schemas/` |
+| Respaldo JSON | **v9** (acepta v1–v9) |
 | Kotlin / AGP / KSP | 2.0.20 / 8.7.3 / 2.0.20-1.0.25 |
 | Compose BOM | 2024.09.03 (Material 3, tema oscuro) |
 | Gradle wrapper | 8.9 |
-| Pruebas | **87** (dominio puro, Room/Robolectric y migraciones) |
+| Pruebas | **110** (dominio puro, Room/Robolectric y migraciones) |
 
 ## 2. Stack y decisiones
 
@@ -141,7 +141,21 @@ Es una referencia educativa, no un diagnóstico.
 - Reordenar ejercicios con pulsación larga y arrastre, con vista previa en tiempo real y orden
   persistido.
 - Descartar un entrenamiento activo pide confirmación y no genera historial, estadísticas ni PR.
-- Rutinas reutilizables con series, reps, peso sugerido y descanso.
+- Rutinas reutilizables con series, reps, peso sugerido, descanso y modo reps/tiempo.
+- **Gestor de rutinas en cuadrícula**: rutinas sueltas y carpetas ilimitadas. Cada tarjeta de
+  rutina incorpora un menú de tres puntos con **Exportar rutina (texto plano)**, **Volumen**,
+  **Mover** y **Duplicar**; el diálogo de edición queda centrado en iniciar, añadir ejercicios,
+  reordenar, editar y eliminar, sin duplicar esas acciones.
+- **Menú de carpeta sin duplicados** con abrir, volumen ponderado, resumen, exportación completa,
+  nueva rutina, renombrar y eliminar.
+- **Volumen muscular ponderado** por rutina y por carpeta, con interruptor de **volumen
+  indirecto**. Desactivado cuenta solo las series directas (las indirectas aportan `0`);
+  activado suma también los músculos secundarios con la ponderación configurada.
+- La preferencia de volumen indirecto se guarda en DataStore y se comparte entre el gestor de
+  rutinas, el detalle de rutina y las exportaciones en texto plano.
+- **Exportación en texto plano**: una rutina individual o todas las rutinas de una carpeta con
+  divisor claro, resumen consolidado y modo `[indirecto: ON/OFF]` indicado en el texto. El
+  resultado se puede copiar al portapapeles.
 - Temporizador de descanso con presets de 30/60/90/120/180 s, aviso repetido (3 veces), sonido
   de alarma, vibración intermitente y notificación visible incluso con la pantalla bloqueada.
 - Resumen al finalizar: duración, volumen, series efectivas, RIR medio y récords.
@@ -195,6 +209,14 @@ en la versión 11 junto a la categoría de ejercicio.
 - **PR** = mejor valor; fecha = primera vez que se alcanzó ese máximo.
 - **TMB Mifflin-St Jeor** y **TDEE** por actividad; metas calóricas y proteína g/kg.
 - **1RM Epley** `w·(1+r/30)`, **Brzycki** `w·36/(37−r)` para `r ≤ 12`; promedio y tabla 1–15 reps.
+- **Duración estimada de rutina:** 60 s de ejecución por serie de repeticiones (o la duración
+  objetivo en series por tiempo) + descanso configurado entre series; el último descanso de cada
+  ejercicio no se suma.
+- **Volumen muscular ponderado:** cada serie directa suma el peso del músculo principal y cada
+  serie indirecta el peso del músculo secundario. Con volumen indirecto desactivado, las series
+  secundarias aportan `0`.
+- **Volumen estimado de rutina (kg):** `peso sugerido × series objetivo × repeticiones objetivo`.
+  Los rangos como `8-12` usan el punto medio; las series por tiempo no suman volumen.
 - **Discos:** plan voraz por lado según barra y discos configurados.
 - **Deltas:** diferencia absoluta y porcentual; **índices:** WHR y WHtR.
 - Validaciones: peso 20–500 kg, estatura 100–250 cm, PGC 0–100 %, medidas 1–300 cm,
@@ -202,15 +224,18 @@ en la versión 11 junto a la categoría de ejercicio.
 
 ## 5. Modelo de datos
 
-### Room v9
+### Room v14
 - `records`: medidas, peso, PGC manual/calculado y columnas heredadas de 1RM.
 - `photos`: `recordId` (FK con borrado en cascada), ruta relativa, fecha y `photoType`.
 - `strength_records`: fecha, básicos y nota.
-- Tablas de entrenamiento: `workout_exercises` (con `primaryMuscle TEXT NOT NULL` y
-  `preferredUnit`), `workout_sessions`, `session_exercises` (con `unit`), `workout_sets` (RIR,
-  `trackingType` REPS/TIME y `durationSeconds`), `workout_routines`,
-  `workout_routine_exercises` (con `targetType` y `targetDurationSeconds`).
-- DataStore: perfil (edad, sexo, estatura, actividad, unidad, barra, discos, referencia) y
+- `workout_exercises`: músculo principal, músculos secundarios, categoría, unidad preferida y
+  descripción editable.
+- Tablas de entrenamiento: `workout_sessions`, `session_exercises`, `workout_sets` (RIR,
+  `trackingType` REPS/TIME, `durationSeconds`, fallo y dropsets), `workout_routines`,
+  `workout_routine_exercises` (objetivos de reps/tiempo, descanso y superseries) y
+  `routine_folders` para organizar rutinas.
+- DataStore: perfil (edad, sexo, estatura, actividad, unidad, barra, discos, referencia,
+  ponderación muscular primaria/secundaria y volumen indirecto), recordatorios y
   `dashboard_metrics` (orden de la lista de seguimiento).
 
 `photoType` se guarda como texto (`FRONT`, `SIDE`, `BACK`, `UNKNOWN`) con valor por defecto
@@ -228,24 +253,56 @@ compatibilidad de respaldos; la fuente de verdad de fuerza es `strength_records`
 | 6 → 7 | Reconstrucción de `workout_exercises` con `primaryMuscle TEXT NOT NULL`; los nombres antiguos se mapean a IDs y lo desconocido pasa a `UPPER_BACK`, preservando sesiones, series y rutinas. |
 | 7 → 8 | `workout_exercises.preferredUnit`, `session_exercises.unit` y reconstrucción de `workout_sets` sin `rpe`. La unidad de cada ejercicio se hereda de su sesión más reciente. |
 | 8 → 9 | `workout_sets.trackingType` (`REPS`/`TIME`) y `durationSeconds`; `workout_routine_exercises.targetType` y `targetDurationSeconds`. Las filas existentes quedan en modo repeticiones. |
+| 9 → 10 | Músculos secundarios por ejercicio, series al fallo, dropsets, carpetas de rutinas y `workout_routines.folderId`. |
+| 10 → 11 | `workout_exercises.category TEXT NOT NULL DEFAULT 'GYM'`. |
+| 11 → 12 | Las dominadas de fábrica pasan de `UPPER_BACK` a `LATS` sin tocar ejercicios renombrados. |
+| 12 → 13 | Jalones al pecho y pull-over en polea alta pasan de `UPPER_BACK` a `LATS`. |
+| 13 → 14 | `workout_exercises.description TEXT NOT NULL DEFAULT ''`. |
 
 El esquema se exporta a `app/schemas/` mediante KSP (`room.schemaLocation`). Las migraciones
 se prueban sobre SQLite real con Robolectric; la 6 → 7 verifica el mapeo, la 7 → 8 comprueba
-la retirada de RPE, la conservación de RIR y el relleno de unidades, y la 8 → 9 valida los
-nuevos campos de series y rutinas.
+la retirada de RPE, la conservación de RIR y el relleno de unidades, la 8 → 9 valida los
+nuevos campos de series y rutinas, y las migraciones 9 → 14 cubren volumen muscular, carpetas,
+categorías y descripciones sin pérdida de datos.
 
 ## 6. Respaldos y exportaciones
 
 ### ZIP
 - Contiene `backup.json` + todas las fotos de `filesDir/photos/`.
-- **Backup JSON v7:** incluye registros, fotos con tipo, entrenamientos (músculo como ID),
-  Strength Records, unidad preferida por ejercicio y series por reps o por tiempo.
-- Importa versiones **1 a 7**. Los respaldos antiguos sin `strengthRecords` derivan los
+- **Backup JSON v9:** incluye registros, fotos con tipo, entrenamientos (músculo como ID),
+  Strength Records, unidad preferida por ejercicio, series por reps o por tiempo, fallo,
+  dropsets, músculos secundarios, categorías, carpetas y rutinas.
+- Importa versiones **1 a 9**. Los respaldos antiguos sin `strengthRecords` derivan los
   Strength Records desde los 1RM heredados de los Body Records; los que no traen unidad
-  asumen kg.
+  asumen kg y los que no traen categoría reciben `GYM`.
 - Validaciones: tamaño máximo de 2000 registros y 2000 fotos, IDs únicos, nombres de archivo
   seguros, imágenes declaradas presentes y tipos de foto válidos.
 - Importar **reemplaza** el contenido actual; conviene exportar antes.
+
+### Exportación de rutinas en texto plano
+- **Rutina individual:** solo la rutina seleccionada, con sus ejercicios, series ponderadas por
+  grupo muscular, duración estimada, totales y volumen en kg.
+- **Carpeta completa:** todas las rutinas separadas por un divisor y un resumen consolidado al
+  final con rutinas, duración, series, ejercicios, volumen y series ponderadas por músculo.
+- El encabezado de volumen muscular indica el modo usado: `[indirecto: ON]` o `[indirecto: OFF]`.
+  Ese estado es el mismo que se configura en el modal de volumen y se persiste en DataStore.
+- Plantilla base por rutina:
+
+```text
+Nombre de la rutina
+--------------------------
+Ejercicios de la rutina:
+- [N] series [Nombre del ejercicio] x[reps] reps - [T]seg rest.
+
+Series por grupo muscular (ponderado) [indirecto: ON/OFF]:
+- [Grupo muscular]: [series]
+
+---------------------------
+Duración estimada de la rutina: [valor]
+Series totales: [valor]
+Ejercicios totales: [valor]
+Volumen en kg: [valor]
+```
 
 ### CSV corporal
 Cabeceras:
@@ -269,7 +326,7 @@ TapeLog/
 ├── settings.gradle.kts / build.gradle.kts / gradle/libs.versions.toml
 ├── app/
 │   ├── build.gradle.kts
-│   ├── schemas/com.tapelog.app.data.local.TapelogDatabase/9.json
+│   ├── schemas/com.tapelog.app.data.local.TapelogDatabase/14.json
 │   └── src/
 │       ├── main/
 │       │   ├── AndroidManifest.xml
@@ -283,6 +340,8 @@ TapeLog/
 │       │       │   ├── ProgressAnalytics.kt
 │       │       │   ├── StrengthStats.kt
 │       │       │   ├── SeriesPoint.kt
+│       │       │   ├── RoutineInsights.kt  # duración y volumen muscular ponderado
+│       │       │   ├── RoutineExport.kt    # exportación de rutinas/carpetas a texto plano
 │       │       │   ├── WorkoutAnalytics.kt / WorkoutSummary.kt / WorkoutTimerMath.kt
 │       │       │   └── calc/             # Marina, BodyComposition, FfmiRank, Recomposition,
 │       │       │                         # Calories, OneRm, PlateCalculator, Deltas, Indices
@@ -361,8 +420,8 @@ Rutas principales:
 ```
 Cubren FFMI, recomposición, PRs/fuerza, analítica de progreso, series semanales por músculo,
 catálogo de grupos musculares, lista de seguimiento y su persistencia en DataStore,
-repositorios Room, respaldos, navegación de la pestaña Inicio y migraciones 5 → 6, 6 → 7, 7 → 8
-y 8 → 9.
+repositorios Room, respaldos, navegación de la pestaña Inicio, ponderación muscular, duración
+estimada de rutinas, exportación en texto plano y migraciones hasta 13 → 14.
 El módulo de entrenamientos añade pruebas de borrado de ejercicios y series, reemplazo,
 reordenación, unidades por ejercicio, descarte de sesión, precarga de series, temporizador de
 descanso, conversión kg/lb, series por tiempo y rutinas con objetivo temporal, y persistencia de

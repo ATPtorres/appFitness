@@ -74,6 +74,7 @@ data class WorkoutUiState(
     val availablePlatesKg: List<Double> = emptyList(),
     val primaryMuscleWeight: Double = 1.0,
     val secondaryMuscleWeight: Double = 0.5,
+    val includeIndirectMuscleVolume: Boolean = true,
     val error: String? = null,
     val lastSummary: WorkoutSummary? = null,
     val pendingUndo: WorkoutUndo? = null,
@@ -104,6 +105,7 @@ class WorkoutViewModel(
                         .filter { it > 0.0 },
                     primaryMuscleWeight = profile.primaryMuscleSetWeight,
                     secondaryMuscleWeight = profile.secondaryMuscleSetWeight,
+                    includeIndirectMuscleVolume = profile.includeIndirectMuscleVolume,
                 )
             }
         }
@@ -179,6 +181,10 @@ class WorkoutViewModel(
 
     fun moveRoutineToFolder(routineId: Long, folderId: Long?) = launchAction {
         routineRepository.setRoutineFolder(routineId, folderId)
+    }
+
+    fun setIncludeIndirectMuscleVolume(enabled: Boolean) = launchAction {
+        profileStore.update { it.copy(includeIndirectMuscleVolume = enabled) }
     }
 
     fun removeExerciseFromRoutine(item: WorkoutRoutineExerciseEntity) = launchAction {

@@ -42,6 +42,7 @@ data class RoutinesUiState(
     val activeSession: WorkoutSessionEntity? = null,
     val primaryMuscleWeight: Double = MuscleVolumeWeighting.DEFAULT_PRIMARY_WEIGHT,
     val secondaryMuscleWeight: Double = MuscleVolumeWeighting.DEFAULT_SECONDARY_WEIGHT,
+    val includeIndirectMuscleVolume: Boolean = true,
     val error: String? = null,
     val startingRoutineId: Long? = null,
     val loaded: Boolean = false,
@@ -54,6 +55,7 @@ private data class RoutineStateSnapshot(
     val active: WorkoutSessionEntity?,
     val primaryWeight: Double,
     val secondaryWeight: Double,
+    val includeIndirect: Boolean,
 )
 
 /** Fuente compartida para la cuadrícula de Inicio y el detalle de una rutina. */
@@ -96,6 +98,7 @@ class RoutinesViewModel(
                                 }.toMap(),
                                 primaryWeight = profile.primaryMuscleSetWeight,
                                 secondaryWeight = profile.secondaryMuscleSetWeight,
+                                includeIndirect = profile.includeIndirectMuscleVolume,
                             ),
                         )
                     },
@@ -104,6 +107,7 @@ class RoutinesViewModel(
                     active = sessions.firstOrNull { it.status == WorkoutSessionEntity.STATUS_ACTIVE },
                     primaryWeight = profile.primaryMuscleSetWeight,
                     secondaryWeight = profile.secondaryMuscleSetWeight,
+                    includeIndirect = profile.includeIndirectMuscleVolume,
                 )
             }.collect { snapshot ->
                 _state.value = _state.value.copy(
@@ -113,6 +117,7 @@ class RoutinesViewModel(
                     activeSession = snapshot.active,
                     primaryMuscleWeight = snapshot.primaryWeight,
                     secondaryMuscleWeight = snapshot.secondaryWeight,
+                    includeIndirectMuscleVolume = snapshot.includeIndirect,
                     loaded = true,
                 )
             }
@@ -146,6 +151,16 @@ class RoutinesViewModel(
                 .onFailure {
                     _state.value = _state.value.copy(error = it.message ?: "No se pudo mover la rutina.")
                 }
+        }
+    }
+
+    fun setIncludeIndirectMuscleVolume(enabled: Boolean) {
+        viewModelScope.launch {
+            runCatching {
+                profileStore.update { it.copy(includeIndirectMuscleVolume = enabled) }
+            }.onFailure {
+                _state.value = _state.value.copy(error = it.message ?: "No se pudo guardar la preferencia.")
+            }
         }
     }
 

@@ -37,6 +37,8 @@ data class Profile(
     val primaryMuscleSetWeight: Double = 1.0,
     /** Ponderación de una serie cuando el músculo es secundario. */
     val secondaryMuscleSetWeight: Double = 0.5,
+    /** Si se cuenta el volumen indirecto (músculos secundarios) en el volumen ponderado. */
+    val includeIndirectMuscleVolume: Boolean = true,
     val trainingReminderEnabled: Boolean = false,
     val trainingReminderHour: Int = 18,
     val trainingReminderMinute: Int = 0,

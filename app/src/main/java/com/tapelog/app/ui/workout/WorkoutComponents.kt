@@ -47,6 +47,7 @@ import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -721,6 +722,8 @@ internal fun MuscleVolumeDialog(
     entries: List<MuscleVolumeEntry>,
     primaryWeight: Double,
     secondaryWeight: Double,
+    includeIndirect: Boolean = true,
+    onIncludeIndirectChange: ((Boolean) -> Unit)? = null,
     onDismiss: () -> Unit,
 ) {
     AlertDialog(
@@ -744,6 +747,29 @@ internal fun MuscleVolumeDialog(
                     color = TapeTextSecondary,
                     style = TapeType.Caption,
                 )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Volumen indirecto", color = TapeText, style = TapeType.BodyStrong)
+                        Text(
+                            if (includeIndirect) {
+                                "Activado: suma series directas e indirectas ponderadas."
+                            } else {
+                                "Desactivado: solo series directas (indirectas = 0)."
+                            },
+                            color = TapeTextSecondary,
+                            style = TapeType.Caption,
+                        )
+                    }
+                    Switch(
+                        checked = includeIndirect,
+                        onCheckedChange = { onIncludeIndirectChange?.invoke(it) },
+                        enabled = onIncludeIndirectChange != null,
+                    )
+                }
                 if (entries.isEmpty()) {
                     Text("Añade ejercicios con músculos para ver el desglose.", color = TapeTextSecondary, style = TapeType.Body)
                 } else {

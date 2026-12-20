@@ -1,6 +1,7 @@
 package com.tapelog.app.domain
 
 import com.tapelog.app.data.local.WorkoutRoutineExerciseEntity
+import com.tapelog.app.data.local.WorkoutRoutineWithExercises
 import com.tapelog.app.domain.model.MuscleGroup
 import java.util.Locale
 
@@ -42,6 +43,7 @@ data class MuscleVolumeEntry(
 /**
  * Ponderación del volumen de series por músculo.
  * El músculo principal suma [primaryWeight] por serie y cada músculo secundario [secondaryWeight].
+ * Con [includeIndirect] desactivado las series indirectas aportan 0.
  */
 object MuscleVolumeWeighting {
     const val DEFAULT_PRIMARY_WEIGHT = 1.0
@@ -54,9 +56,11 @@ object MuscleVolumeWeighting {
         sets: Double,
         primaryWeight: Double = DEFAULT_PRIMARY_WEIGHT,
         secondaryWeight: Double = DEFAULT_SECONDARY_WEIGHT,
+        includeIndirect: Boolean = true,
     ) {
         if (sets <= 0.0) return
         target[primary] = (target[primary] ?: 0.0) + sets * primaryWeight
+        if (!includeIndirect) return
         secondary
             .filter { it != primary }
             .distinct()
@@ -70,6 +74,7 @@ object MuscleVolumeWeighting {
         musclesByExercise: Map<Long, Pair<MuscleGroup, List<MuscleGroup>>>,
         primaryWeight: Double = DEFAULT_PRIMARY_WEIGHT,
         secondaryWeight: Double = DEFAULT_SECONDARY_WEIGHT,
+        includeIndirect: Boolean = true,
     ): List<MuscleVolumeEntry> {
         val totals = mutableMapOf<MuscleGroup, Double>()
         templates.forEach { template ->
@@ -81,12 +86,39 @@ object MuscleVolumeWeighting {
                 sets = template.targetSets.toDouble(),
                 primaryWeight = primaryWeight,
                 secondaryWeight = secondaryWeight,
+                includeIndirect = includeIndirect,
             )
         }
-        return totals.map { (muscle, sets) -> MuscleVolumeEntry(muscle, sets) }
+        return totals.toSortedVolumeEntries()
+    }
+
+    /** Suma el volumen ponderado de todas las rutinas de una carpeta. */
+    fun folderVolume(
+        routines: List<WorkoutRoutineWithExercises>,
+        musclesByExercise: Map<Long, Pair<MuscleGroup, List<MuscleGroup>>>,
+        primaryWeight: Double = DEFAULT_PRIMARY_WEIGHT,
+        secondaryWeight: Double = DEFAULT_SECONDARY_WEIGHT,
+        includeIndirect: Boolean = true,
+    ): List<MuscleVolumeEntry> {
+        val totals = mutableMapOf<MuscleGroup, Double>()
+        routines.forEach { routine ->
+            routineVolume(
+                templates = routine.exercises,
+                musclesByExercise = musclesByExercise,
+                primaryWeight = primaryWeight,
+                secondaryWeight = secondaryWeight,
+                includeIndirect = includeIndirect,
+            ).forEach { entry ->
+                totals[entry.muscle] = (totals[entry.muscle] ?: 0.0) + entry.weightedSets
+            }
+        }
+        return totals.toSortedVolumeEntries()
+    }
+
+    private fun Map<MuscleGroup, Double>.toSortedVolumeEntries(): List<MuscleVolumeEntry> =
+        map { (muscle, sets) -> MuscleVolumeEntry(muscle, sets) }
             .sortedWith(
                 compareByDescending<MuscleVolumeEntry> { it.weightedSets }
                     .thenBy { it.muscle.displayName.lowercase(Locale.ROOT) }
             )
-    }
 }
